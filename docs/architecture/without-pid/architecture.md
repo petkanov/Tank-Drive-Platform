@@ -1099,4 +1099,80 @@ This system provides:
 
 while remaining fully compatible with future upgrades such as encoder-based closed-loop control.
 
-⸻
+---
+
+Appendix B — Default Parameter Recommendations
+
+This appendix provides a set of **recommended starting parameters** for the open-loop motion conditioning system. These values are not guaranteed to be optimal for every chassis but provide a stable baseline for first bring-up and testing.
+
+All parameters should remain configurable so they can be tuned during real-world testing.
+
+Example baseline parameters:
+
+Control loop
+
+```
+control_loop_period_ms = 20
+control_loop_rate ≈ 50 Hz
+```
+
+Input conditioning
+
+```
+deadband = 0.05
+expo_factor = 0.5
+turn_attenuation_k = 0.8
+```
+
+Slew limiting
+
+```
+center_accel_limit = 0.02   // per control tick
+center_decel_limit = 0.05   // per control tick
+diff_limit         = 0.03   // per control tick
+```
+
+Motor thresholds
+
+```
+min_pwm_left  = 0.20
+min_pwm_right = 0.20
+```
+
+Safety timing
+
+```
+command_timeout_ms = 300
+```
+
+Notes on tuning
+
+- **deadband** should be large enough to eliminate joystick noise but small enough to preserve fine control.
+- **expo_factor** controls low-speed sensitivity. Larger values make the robot gentler near stick center.
+- **turn_attenuation_k** determines how much steering authority is reduced at speed.
+- **center_accel_limit** should be tuned so the robot accelerates smoothly without feeling sluggish.
+- **center_decel_limit** can usually be larger than acceleration to allow stronger braking.
+- **diff_limit** controls how quickly the robot can enter a turn.
+- **min_pwm_left/right** must be determined experimentally for the real motors.
+
+During initial testing it is recommended to tune parameters in the following order:
+
+1. minimum effective PWM
+2. deadband
+3. expo factor
+4. center acceleration
+5. diff limit
+6. turn attenuation
+
+These parameters form the practical tuning interface for the open-loop drivetrain.
+
+Parameter        Typical Range
+--------------------------------
+deadband         0.03 – 0.08
+expo_factor      0.3 – 0.7
+turn_k           0.6 – 0.9
+center_accel     0.01 – 0.04
+diff_limit       0.02 – 0.05
+min_pwm          0.15 – 0.30
+
+---
