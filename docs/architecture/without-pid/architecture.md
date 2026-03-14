@@ -788,23 +788,17 @@ It prioritizes:
 
 while honestly acknowledging the physical limitations of open-loop drive systems.
 
-Below is a rewritten and upgraded Motion Conditioning section for your architecture.
-This version is implementation-ready and tailored specifically for open-loop DC motors without encoders on ESP32.
+---
 
-It integrates the three algorithms we discussed:
-	•	Expo input shaping
-	•	Speed-based turn attenuation
-	•	Center/Diff slew limiting
+Appendix A — Motion Conditioning Algorithms (Implementation Reference)
 
-Plus two critical open-loop additions:
-	•	Minimum effective PWM mapping
-	•	Deadband filtering
+This appendix provides an implementation-oriented description of the motion conditioning algorithms used by the architecture. The main architecture section already defines the pipeline conceptually; this appendix documents the exact formulas and behavioral reasoning so firmware implementation can follow directly.
 
-This section can drop directly into your architecture document.
+The algorithms below correspond to the Motion Conditioning pipeline described in **Section 10** of the architecture.
 
 ⸻
 
-Motion Conditioning Layer (Implementation Version)
+A.1 Motion Conditioning Pipeline
 
 The motion conditioning layer transforms raw motion intent into stable motor commands suitable for real hardware.
 
