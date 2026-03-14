@@ -1017,6 +1017,7 @@ Commands are normalized if necessary.
 
 ⸻
 
+
 9. Minimum Effective PWM Mapping
 
 Small PWM values often fail to move a DC motor due to friction and gearbox resistance.
@@ -1035,32 +1036,31 @@ if |cmd| <= deadband → output = 0
 if |cmd| > deadband → remap magnitude to [min_pwm , 1.0]
 ```
 
-A common implementation performs the remapping while preserving command direction using the following formula:
+A common implementation performs the remapping while preserving command direction and ensuring the response is **continuous at the deadband boundary**.
+
+Instead of using `|cmd|` directly, the magnitude is first shifted so that the mapping begins exactly at the deadband threshold:
 
 ```
-PWM_out = sign(cmd) * (min_pwm + (1.0 - min_pwm) * |cmd|)
+normalized = (|cmd| - deadband) / (1.0 - deadband)
+PWM_out = sign(cmd) * (min_pwm + (1.0 - min_pwm) * normalized)
 ```
 
 Where:
 
 - `cmd` is the normalized motor command in the range `[-1.0 , 1.0]`
+- `deadband` is the deadband threshold used earlier in the pipeline
 - `min_pwm` is the minimum effective PWM that reliably starts the motor
+- `normalized` rescales the command magnitude so that `deadband → 0` and `1.0 → 1`
 - `sign(cmd)` preserves motor direction
 
-This ensures that the moment a command moves just past the deadband threshold, the motor immediately receives enough power to overcome static friction. For example, if:
+This guarantees that:
 
 ```
-deadband = 0.05
-min_pwm  = 0.20
+|cmd| = deadband → PWM_out = min_pwm
+|cmd| = 1.0      → PWM_out = 1.0
 ```
 
-then a command of `cmd = 0.051` will produce approximately:
-
-```
-PWM_out ≈ 0.20
-```
-
-rather than a tiny ineffective PWM value that would fail to move the motor.
+This produces a smooth and physically meaningful mapping where the PWM output increases gradually from the minimum effective motor power.
 
 Because motors often differ, separate thresholds may be used:
 
