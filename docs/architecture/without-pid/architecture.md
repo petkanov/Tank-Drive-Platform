@@ -193,14 +193,20 @@ Typical period:
 10–20 ms (50–100 Hz)
 
 The control loop performs the following steps:
-	1.	check safety conditions
-	2.	check command timeout
-	3.	read latest motion command
-	4.	apply deadband and shaping
-	5.	compute differential mixing
-	6.	apply motion conditioning
-	7.	convert to PWM and direction
-	8.	update motor outputs
+	1. check safety conditions
+	2. check command timeout
+	3. read latest motion command
+	4. apply input deadband
+	5. apply expo shaping
+	6. apply speed-based turn attenuation
+	7. compute differential mixing
+	8. convert left/right targets into center/diff form
+	9. apply center slew limiting
+	10. apply diff slew limiting
+	11. reconstruct left/right commands
+	12. apply minimum effective PWM mapping
+	13. convert to PWM and direction
+	14. update motor outputs
 
 The control loop provides deterministic actuation timing, independent of network packet arrival.
 
@@ -225,41 +231,137 @@ This preserves the ratio between the tracks while respecting output limits.
 
 Raw commands are unsuitable for direct motor output.
 
-A conditioning layer transforms commands into stable motor signals.
+A conditioning layer transforms motion intent into stable motor signals suited to open-loop hardware.
 
-The conditioning layer performs:
+Because the robot operates without encoders, this layer is one of the most important parts of the architecture. It does not correct motion using feedback. Instead, it prevents the firmware from issuing commands that are physically abrupt, twitchy, or unreliable on real tracked hardware.
+
+The conditioning pipeline is:
+
+(v, w) joystick intent
+      ↓
+deadband filtering
+      ↓
+expo input shaping
+      ↓
+speed-based turn attenuation
+      ↓
+differential mixing
+      ↓
+center/diff decomposition
+      ↓
+center slew limiting
+      ↓
+diff slew limiting
+      ↓
+left/right reconstruction
+      ↓
+minimum effective PWM mapping
+      ↓
+motor output
+
+The motion conditioning layer performs the following stages.
 
 Deadband filtering
 
-Small values near zero are suppressed to prevent creeping.
+Small values near zero are suppressed to prevent creeping caused by joystick noise, touch imprecision, or floating-point fuzz.
 
-Response shaping
+Applied conceptually as:
 
-Optional curves make joystick behavior smoother.
+v = deadband(v)
+w = deadband(w)
 
-Acceleration ramping
+Exponential input shaping (expo)
 
-Limits how quickly motor commands increase.
+Joystick input should not be mapped linearly in the current open-loop version.
 
-Deceleration ramping
+Instead, the system applies an expo-style response curve so the robot is gentle near stick center while still reaching full output at larger deflections.
 
-Prevents abrupt stops unless required by safety.
+Formula:
 
-Reversal protection
+y = (1 - e)x + ex^3
 
-Avoids instant forward-to-reverse transitions.
+This makes low-speed control dramatically easier and reduces twitchiness during manual driving.
 
-Speed limiting
+Applied conceptually as:
 
-Caps maximum output for safe testing.
+v = expo(v)
+w = expo(w)
 
-Trim compensation
+Speed-based turn attenuation
 
-Corrects persistent left/right bias due to motor differences.
+Turning should become less aggressive as forward speed increases.
+
+This reduces instability and makes it easier to drive straight at moderate or high speed.
+
+Formula:
+
+w' = w (1 - |v|)
+
+Applied conceptually as:
+
+w = w * (1 - abs(v))
+
+Differential mixing
+
+After shaping, motion intent is converted into normalized left and right drive commands:
+
+left_cmd  = v - w
+right_cmd = v + w
+
+These commands represent motor effort, not guaranteed physical speed.
+
+Center / differential decomposition
+
+Instead of conditioning left and right independently, the system converts them into:
+
+c = (left_cmd + right_cmd) / 2
+d = (right_cmd - left_cmd) / 2
+
+Where:
+
+c = forward/backward thrust
+d = turning intensity
+
+This allows the robot to control acceleration and turn buildup separately.
+
+Center slew limiting
+
+The center component is rate-limited to prevent abrupt acceleration and harsh braking.
+
+Separate limits should be supported for:
+
+- acceleration
+- deceleration
+
+This reduces drivetrain shock and power spikes.
+
+Differential slew limiting
+
+The differential component is rate-limited so turn imbalance builds progressively rather than instantly.
+
+This is especially important for open-loop tracked robots because rapid left/right divergence makes the chassis lurch, scrub tracks, and feel unstable.
+
+Left/right reconstruction
+
+After center and differential components are limited, left and right commands are reconstructed:
+
+left_cmd  = c - d
+right_cmd = c + d
+
+If needed, commands are normalized again to remain within the valid range.
 
 Minimum effective PWM mapping
 
-Ensures commands above the deadband produce real motor motion.
+Small command magnitudes often fail to move a motor at all because of friction, gearbox resistance, and motor-to-motor variation.
+
+To avoid useless low PWM values, commands above deadband are remapped to a minimum effective PWM threshold.
+
+This threshold may differ per side and should support separate calibration values such as:
+
+- min_pwm_left
+- min_pwm_right
+
+The overall purpose of this stage is to produce commands that are smooth, controllable, and physically meaningful for the real drivetrain.
 
 ⸻
 
@@ -462,34 +564,47 @@ Tasks:
 	•	implement mixing equations
 	•	normalize output range
 	•	add steering sensitivity parameter
-	•	test mixing behavior
+	•	test mixed forward/turn behavior
 
 ⸻
 
-Story 1.2 — Motion Conditioning
+Story 1.2 — Motion Conditioning Pipeline
 
-Implement shaping of drive commands.
+Implement the full open-loop conditioning pipeline used before motor output.
 
 Tasks:
-	•	deadband filtering
-	•	acceleration ramp limiter
-	•	deceleration ramp limiter
-	•	reversal protection
-	•	minimum PWM mapping
-	•	trim compensation
-	•	optional response curves
+	•	implement input deadband filtering
+	•	implement expo input shaping
+	•	implement speed-based turn attenuation
+	•	implement center/diff decomposition
+	•	implement center slew limiting
+	•	implement diff slew limiting
+	•	reconstruct left/right commands after conditioning
+	•	normalize outputs after reconstruction if needed
 
 ⸻
 
-Story 1.3 — Motor Output Layer
+Story 1.3 — Minimum Effective PWM Mapping
+
+Implement mapping from normalized motor commands to minimum usable PWM output.
+
+Tasks:
+	•	define deadband threshold behavior
+	•	implement remap from command magnitude to PWM magnitude
+	•	support separate min_pwm_left and min_pwm_right
+	•	verify both motors reliably start moving above threshold
+
+⸻
+
+Story 1.4 — Motor Output Layer
 
 Implement hardware driver interface.
 
 Tasks:
-	•	direction control
-	•	PWM output
-	•	driver abstraction
-	•	emergency stop override
+	•	implement direction control
+	•	implement PWM output
+	•	create driver abstraction for left and right motors
+	•	implement emergency stop override path
 
 ⸻
 
@@ -509,8 +624,9 @@ Story 2.2 — Command Streaming Protocol
 
 Tasks:
 	•	define command message structure
-	•	implement heartbeat timing
-	•	track last command timestamp
+	•	carry normalized v and w values
+	•	support emergency stop message or flag
+	•	track last command timestamp for heartbeat purposes
 
 ⸻
 
@@ -521,8 +637,18 @@ Story 3.1 — Periodic Control Loop
 Tasks:
 	•	implement fixed-rate loop
 	•	read latest command
-	•	run motion pipeline
-	•	update motor outputs
+	•	run the full conditioning pipeline in loop context
+	•	update motor outputs only from the control loop
+
+⸻
+
+Story 3.2 — Runtime State Ownership
+
+Tasks:
+	•	keep network callbacks limited to updating shared state
+	•	prevent direct motor writes from transport callbacks
+	•	store latest valid command only
+	•	define clear ownership between command reception and actuation
 
 ⸻
 
@@ -533,6 +659,7 @@ Story 4.1 — Command Timeout Watchdog
 Tasks:
 	•	monitor command timestamps
 	•	stop motors if timeout expires
+	•	ensure timeout logic depends on heartbeat freshness, not only socket state
 
 ⸻
 
@@ -541,7 +668,8 @@ Story 4.2 — Emergency Stop
 Tasks:
 	•	implement E-stop command
 	•	latch stop state
-	•	add clear mechanism
+	•	add explicit clear mechanism
+	•	ensure safety override bypasses normal smoothing logic
 
 ⸻
 
@@ -550,6 +678,7 @@ Story 4.3 — Startup Safety
 Tasks:
 	•	initialize motors disabled
 	•	require valid command before enabling motion
+	•	ensure reconnect does not immediately replay stale motion
 
 ⸻
 
@@ -560,7 +689,8 @@ Story 5.1 — Virtual Joystick
 Tasks:
 	•	implement joystick component
 	•	map axes to (v, w)
-	•	normalize input
+	•	normalize input values
+	•	display current command values
 
 ⸻
 
@@ -570,6 +700,7 @@ Tasks:
 	•	send commands at fixed rate
 	•	handle reconnection
 	•	reset joystick on disconnect
+	•	resume heartbeat streaming cleanly after reconnect
 
 ⸻
 
@@ -578,6 +709,7 @@ Story 5.3 — Emergency Stop UI
 Tasks:
 	•	add E-stop button
 	•	send E-stop command
+	•	show latched safety state if available
 
 ⸻
 
@@ -587,15 +719,37 @@ Story 6.1 — Trim Calibration
 
 Tasks:
 	•	implement left/right trim parameters
-	•	adjust behavior during testing
+	•	adjust straight-line behavior during testing
+	•	document default trim values
 
 ⸻
 
-Story 6.2 — Motor Threshold Calibration
+Story 6.2 — Input Shaping Calibration
 
 Tasks:
-	•	determine minimum effective PWM
-	•	tune deadband and ramp rates
+	•	tune deadband threshold
+	•	tune expo factor
+	•	tune turn attenuation behavior
+	•	validate controllability near stick center
+
+⸻
+
+Story 6.3 — Slew Limit Calibration
+
+Tasks:
+	•	tune center acceleration limit
+	•	tune center deceleration limit
+	•	tune diff limit
+	•	verify the robot does not snap violently into turns
+
+⸻
+
+Story 6.4 — Motor Threshold Calibration
+
+Tasks:
+	•	determine minimum effective PWM for left motor
+	•	determine minimum effective PWM for right motor
+	•	verify low-speed motion is reliable on the real chassis
 
 ⸻
 
@@ -610,8 +764,6 @@ It prioritizes:
 	•	future expandability
 
 while honestly acknowledging the physical limitations of open-loop drive systems.
-
-⸻
 
 Below is a rewritten and upgraded Motion Conditioning section for your architecture.
 This version is implementation-ready and tailored specifically for open-loop DC motors without encoders on ESP32.
