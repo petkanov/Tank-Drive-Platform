@@ -921,6 +921,40 @@ Implementation:
 w = w * (1 - k * abs(v))
 
 
+3a. Low‑Speed Steering Boost (Optional Refinement)
+
+Tracked robots often struggle to initiate turning when moving very slowly because both tracks are commanded with nearly identical PWM values and static friction prevents differential motion.
+
+To improve controllability near zero speed, a small steering boost can optionally be applied when forward velocity is very low.
+
+Conceptually:
+
+```
+if |v| < v_turn_boost_threshold:
+    w = w * (1 + turn_boost_factor)
+```
+
+Where:
+
+- `v_turn_boost_threshold` defines the low‑speed region (example: `0.2`)
+- `turn_boost_factor` increases steering authority slightly (example: `0.2 – 0.4`)
+
+Example parameters:
+
+```
+v_turn_boost_threshold = 0.2
+turn_boost_factor      = 0.3
+```
+
+Behavior:
+
+- when the robot is nearly stationary, steering commands are slightly amplified
+- once forward speed increases beyond the threshold, the boost disappears
+
+This helps the robot initiate pivot turns and tight maneuvers at low speeds without affecting stability at higher speeds.
+
+This refinement is optional and can be added later if low‑speed steering feels weak on the real chassis.
+
 ⸻
 
 4. Differential Mixing
