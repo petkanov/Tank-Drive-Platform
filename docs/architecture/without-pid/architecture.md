@@ -401,7 +401,7 @@ After center and differential components are limited, left and right commands ar
 left_cmd  = c - d
 right_cmd = c + d
 
-If needed, commands are normalized again to remain within the valid range.
+If needed, commands are normalized again to remain within the valid range, using the same max‑magnitude scaling method described in Section 9 (ratio‑preserving normalization).
 
 Minimum effective PWM mapping
 
@@ -1069,6 +1069,8 @@ delta = target - current
 current = current + clamp(delta, -limit, +limit)
 ```
 
+Note: `current` (the previous center value) must be stored as a persistent variable between control-loop ticks so the slew limiter can accumulate gradual motion over time.
+
 Where `limit` represents either the acceleration or deceleration limit depending on the direction of change.
 
 ⸻
@@ -1093,6 +1095,8 @@ Implementation pattern:
 delta = target_d - current_d
 current_d = current_d + clamp(delta, -diff_limit, +diff_limit)
 ```
+
+Note: `current_d` must also persist between control-loop iterations; it represents the previously applied differential value and is required for proper rate limiting.
 
 This prevents the robot from snapping into sudden turns.
 
@@ -1267,8 +1271,7 @@ Safety timing
 command_timeout_ms = 300
 ```
 
-Notes on tuning
-
+- After every parameter change, first re-test straight-line driving and adjust trim if necessary, since trim calibration interacts with most other parameters.
 - **deadband** should be large enough to eliminate joystick noise but small enough to preserve fine control.
 - **expo_factor** controls low-speed sensitivity. Larger values make the robot gentler near stick center.
 - **turn_attenuation_k** determines how much steering authority is reduced at speed.
