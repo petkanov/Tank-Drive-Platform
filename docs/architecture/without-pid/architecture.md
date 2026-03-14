@@ -1,0 +1,933 @@
+Below is architecture summary specifically for open-loop DC motors without encoders.
+Nothing assumes PID or feedback. The system is honest about what the hardware can and cannot do while still keeping the architecture clean and future-ready.
+
+⸻
+
+Comprehensive System Summary (Open-Loop Version)
+
+Tracked Robot Drive System (Proof-of-Concept)
+
+This project is a proof-of-concept tracked robot built around an ESP32, two brushed DC motors, and external H-bridge motor drivers. The robot uses a differential-drive tracked chassis, meaning the left and right tracks are driven independently.
+
+Unlike advanced robotics platforms, the current hardware does not include wheel or shaft encoders. This means the robot cannot measure its actual track speed. The system therefore operates open-loop: commands represent motor effort, not guaranteed physical motion.
+
+The purpose of this architecture is to build a clean, layered control system that produces smooth and safe manual control today, while remaining ready for future upgrades such as encoder feedback and closed-loop speed regulation.
+
+The architecture focuses on:
+	•	motion-intent control
+	•	deterministic actuation timing
+	•	smooth and predictable behavior
+	•	strong safety guarantees
+	•	extensibility for future closed-loop control
+
+⸻
+
+1. Differential Drive Motion Model
+
+The robot uses a differential drive system, where motion is achieved by controlling the relative speeds of the left and right tracks.
+
+The motion model is expressed in terms of motion intent:
+	•	linear velocity (v) – forward/backward movement intent
+	•	angular velocity (w) – turning intent
+
+These inputs are converted to track commands using the differential mixing equations:
+
+left  = v - w
+right = v + w
+
+This produces all required behaviors:
+
+v	w	Behavior
+>0	0	straight forward
+<0	0	straight backward
+0	>0	rotate right
+0	<0	rotate left
+≠0	≠0	curved motion
+
+The mixer produces normalized motor commands, not physical speeds.
+
+Since the robot lacks encoders, these values represent desired motor effort, not guaranteed track velocity.
+
+⸻
+
+2. Open-Loop Motion Control
+
+Because the robot does not measure track speed, the system operates open-loop.
+
+This means:
+
+The firmware cannot know:
+	•	the real rotational speed of the motors
+	•	the real velocity of the tracks
+	•	whether the robot is actually moving
+	•	whether both tracks move equally
+
+Instead, the firmware sends PWM effort commands to the motors and relies on mechanical consistency.
+
+Consequences of open-loop control:
+	•	equal PWM does not guarantee equal track speed
+	•	the robot may drift while driving straight
+	•	turning radius varies with load
+	•	battery voltage changes behavior
+	•	floor surface changes behavior
+
+The architecture explicitly acknowledges these limitations rather than pretending they do not exist.
+
+Future versions may add encoders and closed-loop PID control, but that is outside the scope of this proof-of-concept.
+
+⸻
+
+3. Control Abstraction: Motion Intent
+
+The system intentionally avoids controlling motors directly.
+
+The correct abstraction is motion intent, expressed as (v, w).
+
+The control sources (UI, joystick, etc.) send:
+
+v ∈ [-1, 1]
+w ∈ [-1, 1]
+
+The firmware is responsible for:
+	•	interpreting motion intent
+	•	mixing track commands
+	•	conditioning commands
+	•	applying safety constraints
+	•	converting commands to motor signals
+
+This separation ensures the robot firmware owns all motion logic, while the UI remains simple.
+
+⸻
+
+4. System Layering
+
+The architecture is structured as a layered control pipeline.
+
+Layers:
+	1.	Input layer
+	2.	Transport layer
+	3.	Shared command state
+	4.	Periodic control loop
+	5.	Differential mixer
+	6.	Motion conditioning
+	7.	Motor driver control
+	8.	Safety system
+
+Each layer has a clear responsibility.
+
+This prevents tangled logic and keeps the firmware maintainable.
+
+⸻
+
+5. Virtual Joystick User Interface
+
+The robot is controlled through a web UI served by the ESP32.
+
+The UI includes a virtual joystick rather than directional buttons.
+
+The joystick provides two axes:
+	•	vertical axis → v
+	•	horizontal axis → w
+
+Advantages:
+	•	natural control model
+	•	continuous motion commands
+	•	compatible with future physical joysticks
+	•	allows turning while moving
+
+UI features:
+	•	joystick control
+	•	emergency stop button
+	•	connection status indicator
+	•	command value display
+	•	automatic joystick reset on disconnect
+
+⸻
+
+6. Communication Model
+
+The UI communicates with the ESP32 using WebSocket over Wi-Fi.
+
+Reasons for using WebSocket:
+	•	low latency
+	•	persistent connection
+	•	bidirectional communication
+	•	efficient streaming
+
+The UI sends control packets continuously at 30–50 Hz.
+
+These packets serve two purposes:
+	1.	motion commands
+	2.	heartbeat for connection monitoring
+
+The firmware monitors the time since the last command packet to detect controller loss.
+
+⸻
+
+7. Shared Motion Command State
+
+Incoming commands do not immediately drive the motors.
+
+Instead, the receiver updates a shared latest-command state:
+
+struct MotionCommand {
+    float v;
+    float w;
+    uint32_t timestamp;
+}
+
+Only the most recent command matters.
+
+Older commands are discarded.
+
+This model ensures that network timing irregularities do not affect motor actuation.
+
+⸻
+
+8. Periodic Control Loop
+
+Motor outputs are updated only inside a fixed-rate periodic control loop.
+
+Typical period:
+
+10–20 ms (50–100 Hz)
+
+The control loop performs the following steps:
+	1.	check safety conditions
+	2.	check command timeout
+	3.	read latest motion command
+	4.	apply deadband and shaping
+	5.	compute differential mixing
+	6.	apply motion conditioning
+	7.	convert to PWM and direction
+	8.	update motor outputs
+
+The control loop provides deterministic actuation timing, independent of network packet arrival.
+
+⸻
+
+9. Differential Mixing
+
+The mixer converts (v, w) into normalized track commands:
+
+left_cmd  = v - w
+right_cmd = v + w
+
+Outputs are normalized so they stay within the valid range:
+
+[-1.0 , +1.0]
+
+This preserves the ratio between the tracks while respecting output limits.
+
+⸻
+
+10. Motion Conditioning
+
+Raw commands are unsuitable for direct motor output.
+
+A conditioning layer transforms commands into stable motor signals.
+
+The conditioning layer performs:
+
+Deadband filtering
+
+Small values near zero are suppressed to prevent creeping.
+
+Response shaping
+
+Optional curves make joystick behavior smoother.
+
+Acceleration ramping
+
+Limits how quickly motor commands increase.
+
+Deceleration ramping
+
+Prevents abrupt stops unless required by safety.
+
+Reversal protection
+
+Avoids instant forward-to-reverse transitions.
+
+Speed limiting
+
+Caps maximum output for safe testing.
+
+Trim compensation
+
+Corrects persistent left/right bias due to motor differences.
+
+Minimum effective PWM mapping
+
+Ensures commands above the deadband produce real motor motion.
+
+⸻
+
+11. Motor Driver Control
+
+The motor layer converts normalized commands into hardware signals.
+
+Each command is interpreted as:
+
+sign → motor direction
+magnitude → PWM duty cycle
+
+Example:
+
+left_cmd = -0.6
+direction = reverse
+PWM = 60%
+
+The motor driver layer does not perform any motion decisions.
+
+It only translates commands into electrical signals.
+
+⸻
+
+12. Safety System
+
+Safety has the highest authority in the system.
+
+The robot must stop when:
+	•	commands stop arriving
+	•	connection is lost
+	•	emergency stop is triggered
+	•	startup state is unsafe
+	•	invalid command state occurs
+
+Command timeout watchdog
+
+If no valid command arrives within the timeout window:
+
+motors stop immediately
+
+Emergency stop
+
+Emergency stop latches the system in a stopped state until manually cleared.
+
+Startup safety
+
+Motors remain disabled until the system is initialized and communication begins.
+
+⸻
+
+13. Wi-Fi Reliability
+
+The system explicitly handles unreliable Wi-Fi conditions.
+
+UI behavior:
+	•	detect connection state
+	•	attempt reconnection
+	•	reset joystick on disconnect
+	•	resume command streaming after reconnect
+
+ESP32 behavior:
+	•	accept reconnecting clients
+	•	rely on command timeout watchdog
+	•	reset command assumptions after disconnect
+
+⸻
+
+14. Command Streaming Rate
+
+Commands are transmitted at a controlled rate:
+
+30–50 Hz
+
+This provides smooth control while preventing unnecessary traffic.
+
+Commands are sent continuously even when joystick position is unchanged.
+
+This maintains the heartbeat used by the watchdog.
+
+⸻
+
+15. Testing Philosophy
+
+Testing focuses on behavioral consistency, not speed accuracy.
+
+Key tests include:
+	•	forward motion
+	•	reverse motion
+	•	turning while moving
+	•	pivot turns
+	•	ramp smoothness
+	•	trim calibration
+	•	command timeout stopping
+	•	emergency stop reliability
+
+Because the system is open-loop, the goal is predictable manual control, not precise motion tracking.
+
+⸻
+
+16. Future Expansion: Closed-Loop Control
+
+Future versions may add encoders to enable closed-loop speed control.
+
+That upgrade would allow the system to:
+	•	measure track speed
+	•	compute speed error
+	•	apply PID control
+	•	regulate motor output
+
+The architecture is intentionally designed so this capability can be added without redesigning the entire system.
+
+⸻
+
+17. Alternative Control Interfaces
+
+Future control sources may include:
+	•	physical joystick
+	•	Bluetooth controller
+	•	gamepad
+	•	autonomous navigation
+
+All interfaces must generate the same (v, w) motion intent.
+
+They must feed the same motion pipeline.
+
+⸻
+
+18. Runtime Ownership
+
+The runtime ownership model is:
+
+Component	Responsibility
+UI	joystick input
+transport	message reception
+command state	latest desired motion
+control loop	actuation timing
+mixer	differential drive conversion
+conditioning	smoothing and shaping
+motor layer	hardware signals
+safety	stop authority
+
+
+⸻
+
+19. Operational Flow
+
+Normal operation:
+	1.	user moves joystick
+	2.	UI computes (v, w)
+	3.	commands streamed via WebSocket
+	4.	ESP32 receives packet
+	5.	shared command state updated
+	6.	control loop executes
+	7.	safety checks performed
+	8.	mixer computes track commands
+	9.	conditioning shapes commands
+	10.	motor layer outputs PWM
+	11.	robot moves
+
+Loss of commands:
+	•	watchdog expires
+	•	motors stop
+
+Emergency stop:
+	•	safety latch activates
+	•	outputs remain disabled
+
+⸻
+
+20. Architectural Goals
+
+The system is designed to be:
+	•	simple
+	•	robust
+	•	deterministic
+	•	safe
+	•	extensible
+
+Even without encoders, the architecture avoids crude designs such as:
+	•	direct PWM control from the UI
+	•	motor updates inside WebSocket callbacks
+	•	lack of safety timeout
+	•	lack of control loop
+	•	mixing UI logic with motor logic
+
+⸻
+
+Product Backlog
+
+⸻
+
+Epic 1 — Motion Control Architecture
+
+Story 1.1 — Differential Drive Mixer
+
+Implement conversion from (v, w) motion intent to left/right drive commands.
+
+Tasks:
+	•	implement mixing equations
+	•	normalize output range
+	•	add steering sensitivity parameter
+	•	test mixing behavior
+
+⸻
+
+Story 1.2 — Motion Conditioning
+
+Implement shaping of drive commands.
+
+Tasks:
+	•	deadband filtering
+	•	acceleration ramp limiter
+	•	deceleration ramp limiter
+	•	reversal protection
+	•	minimum PWM mapping
+	•	trim compensation
+	•	optional response curves
+
+⸻
+
+Story 1.3 — Motor Output Layer
+
+Implement hardware driver interface.
+
+Tasks:
+	•	direction control
+	•	PWM output
+	•	driver abstraction
+	•	emergency stop override
+
+⸻
+
+Epic 2 — Command Transport
+
+Story 2.1 — WebSocket Server
+
+Tasks:
+	•	implement WebSocket endpoint
+	•	receive motion commands
+	•	validate message format
+	•	update shared command state
+
+⸻
+
+Story 2.2 — Command Streaming Protocol
+
+Tasks:
+	•	define command message structure
+	•	implement heartbeat timing
+	•	track last command timestamp
+
+⸻
+
+Epic 3 — Control Loop
+
+Story 3.1 — Periodic Control Loop
+
+Tasks:
+	•	implement fixed-rate loop
+	•	read latest command
+	•	run motion pipeline
+	•	update motor outputs
+
+⸻
+
+Epic 4 — Safety System
+
+Story 4.1 — Command Timeout Watchdog
+
+Tasks:
+	•	monitor command timestamps
+	•	stop motors if timeout expires
+
+⸻
+
+Story 4.2 — Emergency Stop
+
+Tasks:
+	•	implement E-stop command
+	•	latch stop state
+	•	add clear mechanism
+
+⸻
+
+Story 4.3 — Startup Safety
+
+Tasks:
+	•	initialize motors disabled
+	•	require valid command before enabling motion
+
+⸻
+
+Epic 5 — Web UI
+
+Story 5.1 — Virtual Joystick
+
+Tasks:
+	•	implement joystick component
+	•	map axes to (v, w)
+	•	normalize input
+
+⸻
+
+Story 5.2 — Command Streaming
+
+Tasks:
+	•	send commands at fixed rate
+	•	handle reconnection
+	•	reset joystick on disconnect
+
+⸻
+
+Story 5.3 — Emergency Stop UI
+
+Tasks:
+	•	add E-stop button
+	•	send E-stop command
+
+⸻
+
+Epic 6 — Calibration and Tuning
+
+Story 6.1 — Trim Calibration
+
+Tasks:
+	•	implement left/right trim parameters
+	•	adjust behavior during testing
+
+⸻
+
+Story 6.2 — Motor Threshold Calibration
+
+Tasks:
+	•	determine minimum effective PWM
+	•	tune deadband and ramp rates
+
+⸻
+
+Final Result
+
+This open-loop architecture provides a stable, safe, and extensible control system for a tracked robot using DC motors without encoders.
+
+It prioritizes:
+	•	clean architecture
+	•	smooth manual control
+	•	reliable safety mechanisms
+	•	future expandability
+
+while honestly acknowledging the physical limitations of open-loop drive systems.
+
+⸻
+
+Below is a rewritten and upgraded Motion Conditioning section for your architecture.
+This version is implementation-ready and tailored specifically for open-loop DC motors without encoders on ESP32.
+
+It integrates the three algorithms we discussed:
+	•	Expo input shaping
+	•	Speed-based turn attenuation
+	•	Center/Diff slew limiting
+
+Plus two critical open-loop additions:
+	•	Minimum effective PWM mapping
+	•	Deadband filtering
+
+This section can drop directly into your architecture document.
+
+⸻
+
+Motion Conditioning Layer (Implementation Version)
+
+The motion conditioning layer transforms raw motion intent into stable motor commands suitable for real hardware.
+
+Because the robot operates open-loop without encoders, the system cannot correct errors through feedback control. Instead, this layer prevents unstable behavior by carefully shaping commands before they reach the motors.
+
+The conditioning pipeline performs the following steps in sequence:
+
+(v, w) joystick intent
+      ↓
+deadband filtering
+      ↓
+expo input shaping
+      ↓
+speed-based turn attenuation
+      ↓
+differential mixing
+      ↓
+center/diff decomposition
+      ↓
+center slew limiting
+      ↓
+diff slew limiting
+      ↓
+left/right reconstruction
+      ↓
+minimum effective PWM mapping
+      ↓
+motor output
+
+Each stage exists to solve a specific physical problem present in open-loop robots.
+
+⸻
+
+1. Deadband Filtering
+
+Real joysticks and touch interfaces rarely produce a perfect zero signal.
+
+Small floating-point values near zero can cause motors to creep unintentionally.
+
+Deadband removes this noise.
+
+Deadband rule
+
+If:
+
+|x| < deadband_threshold
+
+then:
+
+x = 0
+
+Example threshold:
+
+deadband = 0.05
+
+Applied to both motion axes:
+
+v = deadband(v)
+w = deadband(w)
+
+This ensures the robot remains completely still when the joystick is near center.
+
+⸻
+
+2. Exponential Input Shaping (Expo)
+
+Linear joystick mapping produces overly sensitive control near the center.
+
+To improve precision, joystick inputs are reshaped using a cubic exponential response curve.
+
+Formula:
+
+y = (1-e)x + ex^3
+
+Where:
+
+x = raw joystick value
+e = expo factor
+
+Typical values:
+
+expo = 0.4 – 0.6
+
+Properties:
+	•	small stick movements become very gentle
+	•	large stick movements still reach full output
+	•	improves low-speed control dramatically
+
+Applied to both axes:
+
+v = expo(v)
+w = expo(w)
+
+
+⸻
+
+3. Speed-Based Turn Attenuation
+
+When the robot is moving quickly, turning commands should be reduced to prevent instability.
+
+Turning authority is scaled based on forward speed.
+
+Formula:
+
+w' = w (1 - |v|)
+
+w’ = w(1-|v|)
+
+Behavior:
+
+Forward Speed	Turn Authority
+v = 0	full turning
+v = 0.5	reduced turning
+v = 1	minimal turning
+
+This prevents aggressive turns while moving fast and makes the robot much easier to drive straight.
+
+Implementation:
+
+w = w * (1 - abs(v))
+
+
+⸻
+
+4. Differential Mixing
+
+After shaping, the system converts (v, w) motion intent into left and right drive commands.
+
+left = v - w
+
+right = v + w
+
+left = v-w,\ right = v+w
+
+These values represent normalized motor effort commands in the range:
+
+[-1.0 , +1.0]
+
+If the magnitude exceeds this range, the values are normalized while preserving their ratio.
+
+⸻
+
+5. Center / Differential Decomposition
+
+Instead of directly slew-limiting the left and right commands, the system converts them into center drive and turn difference.
+
+Formulas:
+
+c = \frac{left + right}{2}
+
+d = \frac{right - left}{2}
+
+c = \frac{left+right}{2},\ d = \frac{right-left}{2}
+
+Meaning:
+
+c = forward/backward thrust
+d = turning intensity
+
+Separating these components allows the robot to control acceleration and turn buildup independently.
+
+⸻
+
+6. Center Slew Limiting (Acceleration Control)
+
+The center component controls overall robot acceleration.
+
+Acceleration is limited to prevent jerky motion and electrical spikes.
+
+If the target center value is larger than the current value, acceleration is limited by:
+
+center_accel_limit
+
+If the target center value is smaller, deceleration uses:
+
+center_decel_limit
+
+Typical values:
+
+center_accel_limit = 0.02 per tick
+center_decel_limit = 0.05 per tick
+
+This produces smooth starts and controlled braking.
+
+⸻
+
+7. Differential Slew Limiting (Turn Stabilization)
+
+The differential component controls how strongly the robot turns.
+
+Rapid changes in differential command cause sudden track imbalance.
+
+Therefore, differential commands are limited using:
+
+diff_limit
+
+Example:
+
+diff_limit = 0.03 per tick
+
+This prevents the robot from snapping into sudden turns.
+
+Turning builds progressively, which improves stability and reduces drivetrain stress.
+
+⸻
+
+8. Reconstruct Left/Right Commands
+
+After slew limiting, the system reconstructs the track commands.
+
+left = c - d
+
+right = c + d
+
+Commands are normalized if necessary.
+
+⸻
+
+9. Minimum Effective PWM Mapping
+
+Small PWM values often fail to move a DC motor due to friction and gearbox resistance.
+
+To ensure reliable motion, commands above deadband are remapped to a minimum effective PWM.
+
+Example:
+
+deadband = 0.05
+min_pwm  = 0.20
+
+Mapping rule:
+
+if |x| <= deadband → output = 0
+if |x| > deadband → map to range [min_pwm , 1.0]
+
+This guarantees that small commands produce real motion rather than silent motor buzzing.
+
+Because motors often differ, separate thresholds may be used:
+
+min_pwm_left
+min_pwm_right
+
+
+⸻
+
+10. Final Motor Output
+
+The motor layer converts normalized commands into hardware signals.
+
+Each command is interpreted as:
+
+sign      → motor direction
+magnitude → PWM duty cycle
+
+Example:
+
+left_cmd = -0.6
+direction = reverse
+PWM = 60%
+
+This signal is then applied to the motor driver hardware.
+
+⸻
+
+Summary
+
+The motion conditioning layer exists to make an open-loop drivetrain behave predictably despite lacking feedback sensors.
+
+The complete pipeline:
+
+Joystick Input
+      ↓
+Deadband Filtering
+      ↓
+Expo Input Shaping
+      ↓
+Speed-Based Turn Attenuation
+      ↓
+Differential Mixing
+      ↓
+Center/Diff Decomposition
+      ↓
+Center Slew Limiting
+      ↓
+Diff Slew Limiting
+      ↓
+Left/Right Reconstruction
+      ↓
+Minimum Effective PWM Mapping
+      ↓
+Motor Output
+
+This system provides:
+	•	smooth acceleration
+	•	stable turning
+	•	reduced twitchiness
+	•	better straight-line control
+	•	improved manual drivability
+
+while remaining fully compatible with future upgrades such as encoder-based closed-loop control.
+
+⸻
