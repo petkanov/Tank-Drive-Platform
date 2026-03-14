@@ -301,25 +301,28 @@ Turning authority should decrease as forward speed increases. This prevents the 
 
 The attenuation formula is:
 
-`w' = w (1 - |v|)`
+`w' = w (1 - k|v|)`
 
 Where:
 
 `v` = forward motion intent  
 `w` = original turn command  
-`w'` = attenuated turn command
+`w'` = attenuated turn command  
+`k` = turn attenuation factor (typically **0.7 – 0.8**)
 
-Behavior:
+Using a factor `k < 1` ensures that some steering authority always remains even at maximum speed.
+
+Behavior (example with `k = 0.8`):
 
 - if `v = 0` → full turning authority
-- if `|v| = 0.5` → turning reduced by half
-- if `|v| = 1` → turning authority approaches zero
+- if `|v| = 0.5` → turning reduced by ~40%
+- if `|v| = 1` → turning still retains ~20% authority
 
-This stabilizes the robot at higher speeds while still allowing tight turning at low speeds or during pivot turns.
+This avoids the **"full‑speed steering lockout"** problem that would occur if turning were reduced to zero at maximum forward throttle. The robot can still perform wide course corrections while moving quickly.
 
 Applied conceptually as:
 
-`w = w * (1 - abs(v))`
+`w = w * (1 - k * abs(v))`
 
 Differential mixing
 
@@ -906,22 +909,22 @@ Turning authority is scaled based on forward speed.
 
 Formula:
 
-w' = w (1 - |v|)
+Where `k` is a configurable attenuation factor (typically **0.7–0.8**). Using `k < 1` guarantees that the robot always retains some steering authority even when the throttle is fully forward.
 
-w’ = w(1-|v|)
+w' = w (1 - k|v|)
 
 Behavior:
 
 Forward Speed	Turn Authority
 v = 0	full turning
 v = 0.5	reduced turning
-v = 1	minimal turning
+v = 1	minimal turning (with some authority retained)
 
 This prevents aggressive turns while moving fast and makes the robot much easier to drive straight.
 
 Implementation:
 
-w = w * (1 - abs(v))
+w = w * (1 - k * abs(v))
 
 
 ⸻
