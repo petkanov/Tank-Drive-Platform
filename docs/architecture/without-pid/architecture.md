@@ -142,6 +142,19 @@ UI features:
 	•	command value display
 	•	automatic joystick reset on disconnect
 
+Optional future improvement:
+
+A small "Calibration" panel can allow live adjustment of parameters such as:
+
+- trim_left
+- trim_right
+- min_pwm_left
+- min_pwm_right
+- expo_factor
+- turn_attenuation_k
+
+These parameters can be stored in ESP32 NVS so tuning can occur live without recompiling firmware.
+
 ⸻
 
 6. Communication Model
@@ -210,6 +223,10 @@ The control loop performs the following steps:
 
 The control loop provides deterministic actuation timing, independent of network packet arrival.
 
+Implementation note (ESP32):
+
+On ESP32 systems the control loop should run in its own FreeRTOS task using `vTaskDelayUntil()` for deterministic timing. This prevents timing drift that can occur when using `millis()` based loops and ensures motor updates occur at a stable rate (typically 50–100 Hz). Network callbacks should only update shared command state and must never directly control motors.
+
 ⸻
 
 9. Differential Mixing
@@ -224,6 +241,19 @@ Outputs are normalized so they stay within the valid range:
 [-1.0 , +1.0]
 
 This preserves the ratio between the tracks while respecting output limits.
+
+Normalization implementation example:
+
+```
+max_mag = max(abs(left_cmd), abs(right_cmd))
+
+if max_mag > 1.0:
+    scale = 1.0 / max_mag
+    left_cmd  = left_cmd  * scale
+    right_cmd = right_cmd * scale
+```
+
+This preserves the ratio between tracks while preventing clipping when combining high forward speed with a turn command (for example "full forward + partial turn").
 
 ⸻
 
@@ -496,6 +526,8 @@ That upgrade would allow the system to:
 	•	regulate motor output
 
 The architecture is intentionally designed so this capability can be added without redesigning the entire system.
+
+Another possible future improvement is battery voltage compensation. As battery voltage drops during discharge, the same PWM duty cycle produces less motor torque. Scaling commands by a factor proportional to `nominal_voltage / measured_voltage` can keep the robot's response consistent as the battery depletes.
 
 ⸻
 
@@ -953,7 +985,7 @@ Behavior:
 
 This helps the robot initiate pivot turns and tight maneuvers at low speeds without affecting stability at higher speeds.
 
-This refinement is optional and can be added later if low‑speed steering feels weak on the real chassis.
+This refinement is optional but **highly recommended for tracked robots**. Static friction at very low speed often prevents one track from beginning to move, making steering feel unresponsive when starting a turn from near standstill. The boost helps the robot initiate pivot turns and tight maneuvers smoothly.
 
 ⸻
 
@@ -972,6 +1004,19 @@ These values represent normalized motor effort commands in the range:
 [-1.0 , +1.0]
 
 If the magnitude exceeds this range, the values are normalized while preserving their ratio.
+
+Reference implementation:
+
+```
+max_mag = max(abs(left), abs(right))
+
+if max_mag > 1.0:
+    scale = 1.0 / max_mag
+    left  = left  * scale
+    right = right * scale
+```
+
+This prevents clipping when forward motion and turning are combined.
 
 ⸻
 
@@ -1017,6 +1062,15 @@ center_decel_limit = 0.05 per tick
 
 This produces smooth starts and controlled braking.
 
+Typical implementation pattern:
+
+```
+delta = target - current
+current = current + clamp(delta, -limit, +limit)
+```
+
+Where `limit` represents either the acceleration or deceleration limit depending on the direction of change.
+
 ⸻
 
 7. Differential Slew Limiting (Turn Stabilization)
@@ -1032,6 +1086,13 @@ diff_limit
 Example:
 
 diff_limit = 0.03 per tick
+
+Implementation pattern:
+
+```
+delta = target_d - current_d
+current_d = current_d + clamp(delta, -diff_limit, +diff_limit)
+```
 
 This prevents the robot from snapping into sudden turns.
 
