@@ -1030,10 +1030,37 @@ min_pwm  = 0.20
 
 Mapping rule:
 
-if |x| <= deadband → output = 0
-if |x| > deadband → map to range [min_pwm , 1.0]
+```
+if |cmd| <= deadband → output = 0
+if |cmd| > deadband → remap magnitude to [min_pwm , 1.0]
+```
 
-This guarantees that small commands produce real motion rather than silent motor buzzing.
+A common implementation performs the remapping while preserving command direction using the following formula:
+
+```
+PWM_out = sign(cmd) * (min_pwm + (1.0 - min_pwm) * |cmd|)
+```
+
+Where:
+
+- `cmd` is the normalized motor command in the range `[-1.0 , 1.0]`
+- `min_pwm` is the minimum effective PWM that reliably starts the motor
+- `sign(cmd)` preserves motor direction
+
+This ensures that the moment a command moves just past the deadband threshold, the motor immediately receives enough power to overcome static friction. For example, if:
+
+```
+deadband = 0.05
+min_pwm  = 0.20
+```
+
+then a command of `cmd = 0.051` will produce approximately:
+
+```
+PWM_out ≈ 0.20
+```
+
+rather than a tiny ineffective PWM value that would fail to move the motor.
 
 Because motors often differ, separate thresholds may be used:
 
