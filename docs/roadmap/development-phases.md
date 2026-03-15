@@ -339,7 +339,54 @@ This turns the control pipeline from an abstract concept into something **visual
 
 Seeing the signals evolve in real time while driving the robot makes the learning moment far more powerful than simply reading equations or code.
 
+
 In teaching practice, this moment is often one of the most satisfying parts of the entire course because students suddenly understand *why* these algorithms exist.
+
+### Signal Pipeline Diagram
+
+The visualization can follow the same structure as the internal motion pipeline implemented in the firmware. A simple diagram like the following helps students understand how the signal evolves step by step:
+
+```text
+Joystick Input
+   │
+   │  target_v / target_w
+   ▼
+Deadband Filter
+   │
+   ▼
+Expo Shaping
+   │
+   ▼
+Turn Attenuation
+   │
+   ▼
+Conditioned v / w
+   │
+   ▼
+Differential Mixer
+   │
+   ▼
+Left / Right Commands
+   │
+   ▼
+Center / Diff Decomposition
+   │
+   ▼
+Slew Limiting
+   │
+   ▼
+Reconstructed Left / Right
+   │
+   ▼
+Motor Driver
+   │
+   ▼
+PWM Output
+```
+
+This diagram mirrors the firmware architecture and makes it easier for students to map the code, the UI telemetry plots, and the physical robot behavior to the same mental model.
+
+When students see the plotted signals alongside this pipeline, the relationship between algorithms and motion becomes extremely clear.
 
 ---
 
