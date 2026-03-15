@@ -386,7 +386,33 @@ PWM Output
 
 This diagram mirrors the firmware architecture and makes it easier for students to map the code, the UI telemetry plots, and the physical robot behavior to the same mental model.
 
-When students see the plotted signals alongside this pipeline, the relationship between algorithms and motion becomes extremely clear.
+
+---
+
+### Consistent Signal Naming Between Code, UI, and Diagrams
+
+To reduce cognitive load for students, the telemetry signals shown in the UI should use **exactly the same names** that appear in the pipeline diagram and in the firmware code.
+
+Using consistent naming across all layers helps learners connect three things simultaneously:
+
+- the **diagram** they see in the documentation
+- the **variables** used in the firmware
+- the **signals** plotted in the browser UI
+
+A recommended signal naming scheme is:
+
+```text
+target_v
+after_deadband_v
+after_expo_v
+after_slew_v
+left_cmd
+right_cmd
+```
+
+With this approach, a student can read the code, look at the signal plots, and reference the pipeline diagram without mentally translating between different naming conventions.
+
+This small consistency detail significantly improves clarity during the course and helps students build a correct mental model of how the control pipeline transforms commands step by step.
 
 ---
 
