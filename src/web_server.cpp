@@ -1,7 +1,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
-#include <WebServer.h>
-#include <WebSocketsServer.h>
+#include <AsyncTCP.h>
+#include <ESPAsyncWebServer.h>
 
 static const char* AP_SSID = "TankDrive";
 static const char* AP_PASS = "";
@@ -10,8 +10,8 @@ static const char* AP_PASS = "";
 float target_v = 0.0f;
 float target_w = 0.0f;
 
-static WebServer       http(80);
-static WebSocketsServer ws(81);
+static AsyncWebServer server(80);
+static AsyncWebSocket ws("/ws");
 
 // ---------------------------------------------------------------------------
 // Inline web UI — served from PROGMEM so no filesystem is needed in Phase 1
@@ -117,12 +117,14 @@ canvas.addEventListener('touchend',   e => { e.preventDefault(); dragging = fals
 
 draw();
 
-const ws = new WebSocket('ws://' + location.hostname + ':81');
+// WebSocket on the same host, path /ws
+const ws = new WebSocket('ws://' + location.hostname + '/ws');
 
 ws.onopen  = () => { statusEl.textContent = 'connected';    statusEl.style.color = '#0f0'; };
 ws.onclose = () => { statusEl.textContent = 'disconnected'; statusEl.style.color = '#f44'; resetHandle(); };
 ws.onerror = () => { statusEl.textContent = 'error';        statusEl.style.color = '#f44'; };
 
+// Stream commands at ~30 Hz
 setInterval(() => {
   if (ws.readyState === WebSocket.OPEN) {
     ws.send('{"v":' + v.toFixed(3) + ',"w":' + w.toFixed(3) + '}');
@@ -132,11 +134,21 @@ setInterval(() => {
 
 // ---------------------------------------------------------------------------
 
-static void onWsEvent(uint8_t client, WStype_t type, uint8_t* payload, size_t length) {
-    if (type != WStype_TEXT) return;
+static void onWsEvent(AsyncWebSocket* server, AsyncWebSocketClient* client,
+                      AwsEventType type, void* arg, uint8_t* data, size_t len) {
+    if (type != WS_EVT_DATA) return;
+
+    AwsFrameInfo* info = (AwsFrameInfo*)arg;
+    if (!info->final || info->index != 0 || info->len != len) return;  // single-frame only
+    if (info->opcode != WS_TEXT) return;
+
+    char buf[64];
+    size_t copyLen = min(len, sizeof(buf) - 1);
+    memcpy(buf, data, copyLen);
+    buf[copyLen] = '\0';
 
     float v = 0.0f, w = 0.0f;
-    if (sscanf((char*)payload, "{\"v\":%f,\"w\":%f}", &v, &w) == 2) {
+    if (sscanf(buf, "{\"v\":%f,\"w\":%f}", &v, &w) == 2) {
         target_v = constrain(v, -1.0f, 1.0f);
         target_w = constrain(w, -1.0f, 1.0f);
     }
@@ -147,21 +159,22 @@ void WebServer_init() {
     Serial.printf("[WiFi] AP ready — SSID: %s  IP: %s\n",
                   AP_SSID, WiFi.softAPIP().toString().c_str());
 
-    http.on("/", []() {
-        http.send_P(200, "text/html", INDEX_HTML);
-    });
-    http.on("/app.js", []() {
-        http.send_P(200, "application/javascript", APP_JS);
-    });
-    http.begin();
-
-    ws.begin();
     ws.onEvent(onWsEvent);
+    server.addHandler(&ws);
 
-    Serial.println("[WebServer] HTTP :80  WS :81");
+    server.on("/", HTTP_GET, [](AsyncWebServerRequest* request) {
+        request->send_P(200, "text/html", INDEX_HTML);
+    });
+    server.on("/app.js", HTTP_GET, [](AsyncWebServerRequest* request) {
+        request->send_P(200, "application/javascript", APP_JS);
+    });
+
+    server.begin();
+    Serial.println("[WebServer] HTTP :80  WS :80/ws");
 }
 
 void WebServer_tick() {
-    http.handleClient();
-    ws.loop();
+    // Async server needs no polling. Called from loop() only to free
+    // memory from disconnected WebSocket clients.
+    ws.cleanupClients();
 }

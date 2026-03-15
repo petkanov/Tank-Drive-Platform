@@ -63,8 +63,8 @@ canvas.addEventListener('touchend',   e => { e.preventDefault(); dragging = fals
 
 draw();
 
-// Connect to the ESP32 WebSocket server on port 81
-const ws = new WebSocket('ws://' + location.hostname + ':81');
+// WebSocket on the same host, path /ws
+const ws = new WebSocket('ws://' + location.hostname + '/ws');
 
 ws.onopen  = () => { statusEl.textContent = 'connected';    statusEl.style.color = '#0f0'; };
 ws.onclose = () => { statusEl.textContent = 'disconnected'; statusEl.style.color = '#f44'; resetHandle(); };
