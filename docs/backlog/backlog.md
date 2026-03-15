@@ -74,7 +74,8 @@ Tasks:
 
 - create shared structure for latest `(v, w)` command
 - update state from WebSocket handler
-- ensure safe access from control loop
+- protect shared command access between WebSocket handling and control loop execution
+- use an appropriate synchronization approach such as `volatile`, critical sections, or a mutex depending on the final runtime design
 
 ---
 
@@ -87,6 +88,7 @@ Tasks:
 - create fixed-rate control loop
 - implement loop timing (~50 Hz target)
 - read latest motion command each iteration
+- run the control loop in its own FreeRTOS task using `vTaskDelayUntil()` for deterministic timing
 
 ---
 
@@ -163,11 +165,12 @@ Tasks:
 
 Tasks:
 
-- limit acceleration rate
-- limit deceleration rate
-- prevent sudden command jumps
+- implement center slew with separate acceleration and deceleration limits
+- implement differential slew limiting
+- maintain persistent `current_c` and `current_d` state between control-loop ticks
 
 ---
+
 
 ## Epic: Signal Reconstruction
 
@@ -177,6 +180,15 @@ Tasks:
 
 - recombine center and differential signals
 - normalize output commands
+
+## Epic: Motion Conditioning Pipeline
+
+### Story: Wire Conditioning Stages Together
+
+Tasks:
+
+- call deadband → expo → turn attenuation → differential mixer → center/diff decomposition → slew limiting → reconstruction in sequence inside the control loop
+- ensure normalization after reconstruction when required
 
 ---
 
@@ -192,6 +204,7 @@ Tasks:
 
 - implement telemetry message format
 - transmit telemetry via WebSocket
+- implement telemetry rate limiting (5–10 Hz target) to avoid unnecessary network congestion
 
 ---
 
@@ -202,10 +215,12 @@ Tasks:
 Tasks:
 
 - publish `target_v` and `target_w`
-- publish `after_deadband` signals
-- publish `after_expo` signals
+- publish `after_deadband_v` and `after_deadband_w`
+- publish `after_expo_v` and `after_expo_w`
+- publish `after_turn_attenuation_v` and `after_turn_attenuation_w`
 - publish `left_cmd` and `right_cmd`
-- publish `after_slew` commands
+- publish `after_slew_left_cmd` and `after_slew_right_cmd`
+- publish control loop execution timing
 
 ---
 
@@ -292,7 +307,8 @@ Tasks:
 Tasks:
 
 - determine minimum PWM thresholds
-- apply offset compensation
+- implement continuous remapping from command deadband to `min_pwm` threshold
+- support separate `min_pwm_left` and `min_pwm_right` values while preserving direction and smoothness at the boundary
 
 ---
 
@@ -307,10 +323,10 @@ Tasks:
 
 Parameters include:
 
-- deadband
-- expo
-- turn attenuation
-- slew limits
+- `deadband`
+- `expo`
+- `turn attenuation`
+- `slew limits`
 
 ---
 
@@ -323,6 +339,7 @@ Tasks:
 - implement configuration storage
 - load parameters at startup
 - implement save/apply workflow
+- implement bounds checking and validation for persisted parameters before applying them at boot
 
 ---
 
