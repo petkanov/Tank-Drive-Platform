@@ -316,6 +316,31 @@ This phase teaches one of the most important engineering lessons in the project:
 
 It shows students that a lot of good robotics behavior comes not from magic, but from disciplined shaping of commands before they hit the hardware.
 
+## Visualization Opportunity for the Course
+
+This phase creates an excellent opportunity to introduce **live signal visualization** in the browser UI.
+
+Instead of showing only the robot's physical movement, the interface can display simple plots of internal control signals, for example:
+
+- target `v`
+- conditioned `v`
+- `left_cmd`
+- `right_cmd`
+
+Students can then directly observe how the motion conditioning pipeline transforms the original commands.
+
+For example, they can see how:
+
+- deadband removes small joystick noise
+- expo reshapes the response curve
+- slew limiting smooths abrupt changes
+
+This turns the control pipeline from an abstract concept into something **visually intuitive**.
+
+Seeing the signals evolve in real time while driving the robot makes the learning moment far more powerful than simply reading equations or code.
+
+In teaching practice, this moment is often one of the most satisfying parts of the entire course because students suddenly understand *why* these algorithms exist.
+
 ---
 
 # Phase 3 — Safety and Network Robustness
