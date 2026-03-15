@@ -165,7 +165,51 @@ These stages improve:
 - mechanical stress
 - control smoothness
 
+
 The conditioning pipeline is introduced progressively through the development phases.
+
+### Observability of the Signal Pipeline
+
+During later development phases, telemetry can expose the internal signals of the motion pipeline so that the browser UI can display how commands evolve through the control system.
+
+Example observable signals include:
+
+- `target_v`, `target_w`
+- `after_deadband_v`, `after_deadband_w`
+- `after_expo_v`, `after_expo_w`
+- `after_turn_attenuation_v`, `after_turn_attenuation_w`
+- `left_cmd`, `right_cmd`
+- `after_slew_left_cmd`, `after_slew_right_cmd`
+
+Conceptually this looks like the following pipeline with **telemetry taps**:
+
+```
+(target_v, target_w)
+        │
+        ▼
+Deadband
+        │   ── telemetry → after_deadband_v/w
+        ▼
+Expo Shaping
+        │   ── telemetry → after_expo_v/w
+        ▼
+Turn Attenuation
+        │   ── telemetry → after_turn_attenuation_v/w
+        ▼
+Differential Mixer
+        │   ── telemetry → left_cmd/right_cmd
+        ▼
+Center/Diff Decomposition
+        ▼
+Slew Limiting
+        │   ── telemetry → after_slew_left_cmd/right_cmd
+        ▼
+Motor Driver
+```
+
+Visualizing these signals in the UI helps students understand how each algorithm in the pipeline modifies the command before it reaches the motors.
+
+This observability is introduced during the **telemetry phase** of the development roadmap.
 
 ---
 
