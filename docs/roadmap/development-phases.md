@@ -61,6 +61,21 @@ The system should therefore evolve in a very deliberate order:
 working → smoother → observable → safer → tunable → precise
 ```
 
+## Phase Overview (Quick Reference)
+
+The following table provides a high-level overview of the learning journey. It helps readers quickly understand what each phase introduces and what visible improvement students should expect.
+
+| Phase | Key Concept Introduced | Visible Improvement |
+|------|------------------------|--------------------|
+| Phase 1 | End-to-end control pipeline | The robot moves and can be driven from the browser |
+| Phase 2 | Motion conditioning | Driving becomes smoother and easier to control |
+| Phase 3 | Telemetry and observability | Internal signals become visible in the UI |
+| Phase 4 | Safety and fail-safe behavior | The robot stops safely under failure conditions |
+| Phase 5 | Calibration and tuning | The robot adapts to real hardware imperfections |
+| Phase 6 | Closed-loop feedback control | Motion becomes stable and regulated with PID |
+
+This table is intentionally simple. The rest of the document explains each phase in detail.
+
 ---
 
 ## Relationship to the Architecture Document
@@ -83,6 +98,8 @@ That separation is healthy.
 ---
 
 # Phase 1 — End-to-End Basic Drive Bring-Up
+
+*Primary concept introduced in this phase: establishing the complete end-to-end control pipeline from browser input to motor output.*
 
 ## Goal
 
@@ -237,6 +254,8 @@ That distinction sets up the rest of the course very naturally.
 ---
 
 # Phase 2 — Motion Quality and Drivability
+
+*Primary concept introduced in this phase: motion conditioning to improve manual drivability and reduce physically harsh behavior.*
 
 ## Goal
 
@@ -447,6 +466,8 @@ This small consistency detail significantly improves clarity during the course a
 
 # Phase 3 — Telemetry and Observability
 
+*Primary concept introduced in this phase: system observability through telemetry flowing from the ESP32 back to the browser UI.*
+
 ## Goal
 
 Turn the browser interface from a simple **remote control** into a **basic monitoring dashboard**.
@@ -541,6 +562,8 @@ Telemetry will later become extremely useful when tuning parameters in Phase 5 a
 
 # Phase 4 — Safety and Network Robustness
 
+*Primary concept introduced in this phase: safe behavior under communication failure and explicit emergency stop control.*
+
 ## Goal
 
 Make the robot behave safely and predictably when the communication link misbehaves or the operator needs to stop the system immediately.
@@ -628,6 +651,8 @@ That is exactly the kind of lesson that sticks with students.
 ---
 
 # Phase 5 — Hardware Calibration and Tuning Infrastructure
+
+*Primary concept introduced in this phase: adapting the software to real-world drivetrain imperfections through calibration and tunable parameters.*
 
 ## Goal
 
@@ -727,6 +752,8 @@ It shows students that good robotics is not just equations and software elegance
 ---
 
 # Phase 6 — Encoder-Based Closed-Loop Upgrade (Future Phase)
+
+*Primary concept introduced in this phase: closed-loop control using encoder feedback and PID-style regulation.*
 
 ## Goal
 
