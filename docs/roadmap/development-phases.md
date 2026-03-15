@@ -203,6 +203,19 @@ It will already demonstrate:
 - turn-in-place capability
 - curved motion
 
+## Demonstration at the End of the Phase
+
+Students should be able to open the browser interface and drive the robot in real time.
+
+The demonstration should show:
+
+- connection from the browser to the ESP32
+- joystick movement producing motion commands
+- the robot responding to forward, reverse, and turning commands
+- visible differential drive behavior (turn-in-place and curved motion)
+
+The robot will still feel crude and twitchy, and that is intentional. The goal of this demo is simply to prove that the complete end‑to‑end control chain works.
+
 ## Expected Problems
 
 This version should visibly expose problems such as:
@@ -296,6 +309,19 @@ Students should be able to observe:
 - better center-stick control
 - less violent turning transitions
 - more stable forward motion while steering
+
+## Demonstration at the End of the Phase
+
+Students should repeat the Phase 1 driving demo and directly compare the driving feel.
+
+The demonstration should highlight:
+
+- smoother starts and stops
+- improved control near center stick
+- reduced twitchiness
+- more stable steering while moving forward
+
+Students should clearly feel that the robot is easier to drive even though the hardware has not changed.
 
 ## Expected Remaining Problems
 
@@ -470,6 +496,8 @@ Optional additions:
 
 Telemetry should be sent at a moderate rate (for example 5–10 Hz) so it does not overload the network or the UI.
 
+Important teaching note: telemetry should never compete with control commands for bandwidth or responsiveness. If telemetry messages are sent too frequently, they can increase WebSocket traffic and introduce noticeable lag in the control path. A moderate "Goldilocks" rate such as 5–10 Hz provides useful observability without degrading driving responsiveness.
+
 ### 4. Dashboard Elements in the UI
 
 The browser page should display the telemetry values in a simple form, such as:
@@ -488,6 +516,18 @@ By the end of this phase, the browser interface becomes both:
 - a **diagnostic dashboard**
 
 Students can now see what the robot believes it is doing, not just what they asked it to do.
+
+## Demonstration at the End of the Phase
+
+Students should drive the robot while observing live telemetry in the browser dashboard.
+
+The demo should show:
+
+- control commands being sent to the robot
+- telemetry messages flowing back to the UI
+- internal signals changing in real time
+
+This is the moment where the system stops being a black box and becomes observable.
 
 ## Teaching Value
 
@@ -557,6 +597,18 @@ By the end of Phase 4, the robot should be:
 - more resilient to network issues
 - more trustworthy during demonstrations
 
+## Demonstration at the End of the Phase
+
+Students should intentionally trigger failure scenarios and observe the robot responding safely.
+
+Example demonstrations:
+
+- stop sending commands and verify the watchdog stops the robot
+- disconnect Wi‑Fi and verify the robot halts
+- trigger the emergency stop and verify immediate motor shutdown
+
+This demo emphasizes that safe failure behavior is just as important as normal operation.
+
 ## Expected Remaining Problems
 
 The robot is still open-loop and still hardware-dependent.
@@ -625,6 +677,8 @@ Expose and tune key parameters such as:
 
 Store calibration parameters so tuning survives reboot.
 
+When teaching this feature, it is also important to mention flash memory wear. Non‑volatile storage should not be written continuously while the user adjusts sliders in the UI. Instead, parameters should only be committed to NVS when the user explicitly presses a "Save" or "Apply" button. This mirrors good embedded practice and avoids unnecessary flash write cycles.
+
 ### 5. Calibration UI / Control Panel
 
 If included in the architecture, create a tuning interface that allows live adjustment and testing.
@@ -639,6 +693,18 @@ By the end of Phase 5, the robot should be:
 - easier to keep driving straight
 - more consistent at low speed
 - more convenient to refine over time
+
+## Demonstration at the End of the Phase
+
+Students should tune parameters using the calibration interface and immediately observe the effect on the robot.
+
+Example demonstrations:
+
+- adjusting trim to correct drift
+- modifying expo or deadband and observing driving feel changes
+- changing minimum PWM values and testing low‑speed behavior
+
+This phase demonstrates that the same software can be adapted to different physical robots through calibration.
 
 ## Expected Remaining Problems
 
@@ -716,6 +782,18 @@ to:
 - measured and corrected speed control
 
 That is the natural pinnacle of the learning journey.
+
+## Demonstration at the End of the Phase
+
+Students should compare open‑loop driving with closed‑loop speed control enabled.
+
+Example demonstrations:
+
+- commanding a constant speed and observing stable motion
+- comparing behavior on different surfaces
+- observing how feedback corrects disturbances
+
+This demonstration provides the final payoff of the entire learning journey.
 
 ## Teaching Value
 
