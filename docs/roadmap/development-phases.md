@@ -1,5 +1,4 @@
 
-
 # Development Phases Roadmap
 
 ## Purpose of This Document
@@ -51,6 +50,7 @@ The intended learning arc is:
 
 - naive but working drive
 - smoother and more stable drive
+- observable and diagnosable drive
 - safer and more robust drive
 - tunable and hardware-aware drive
 - future upgrade to closed-loop precision drive
@@ -58,7 +58,7 @@ The intended learning arc is:
 The system should therefore evolve in a very deliberate order:
 
 ```text
-working → smoother → safer → tunable → precise
+working → smoother → observable → safer → tunable → precise
 ```
 
 ---
@@ -322,8 +322,10 @@ This phase creates an excellent opportunity to introduce **live signal visualiza
 
 Instead of showing only the robot's physical movement, the interface can display simple plots of internal control signals, for example:
 
-- target `v`
-- conditioned `v`
+- `target_v`
+- `after_deadband_v`
+- `after_expo_v`
+- `after_slew_v`
 - `left_cmd`
 - `right_cmd`
 
@@ -333,12 +335,12 @@ For example, they can see how:
 
 - deadband removes small joystick noise
 - expo reshapes the response curve
+- turn attenuation changes steering authority as speed increases
 - slew limiting smooths abrupt changes
 
 This turns the control pipeline from an abstract concept into something **visually intuitive**.
 
 Seeing the signals evolve in real time while driving the robot makes the learning moment far more powerful than simply reading equations or code.
-
 
 In teaching practice, this moment is often one of the most satisfying parts of the entire course because students suddenly understand *why* these algorithms exist.
 
@@ -386,8 +388,7 @@ PWM Output
 
 This diagram mirrors the firmware architecture and makes it easier for students to map the code, the UI telemetry plots, and the physical robot behavior to the same mental model.
 
-
----
+When students see the plotted signals alongside this pipeline, the relationship between algorithms and motion becomes extremely clear.
 
 ### Consistent Signal Naming Between Code, UI, and Diagrams
 
@@ -405,9 +406,11 @@ A recommended signal naming scheme is:
 target_v
 after_deadband_v
 after_expo_v
-after_slew_v
+after_turn_attenuation_v
 left_cmd
 right_cmd
+after_slew_left_cmd
+after_slew_right_cmd
 ```
 
 With this approach, a student can read the code, look at the signal plots, and reference the pipeline diagram without mentally translating between different naming conventions.
@@ -416,7 +419,85 @@ This small consistency detail significantly improves clarity during the course a
 
 ---
 
-# Phase 3 — Safety and Network Robustness
+# Phase 3 — Telemetry and Observability
+
+## Goal
+
+Turn the browser interface from a simple **remote control** into a **basic monitoring dashboard**.
+
+Up to this point the UI only sends commands to the robot. In real robotic systems, it is equally important to observe what the system is doing internally.
+
+This phase introduces **telemetry**, allowing the ESP32 to send diagnostic data back to the browser.
+
+## Why This Phase Exists
+
+Students often build control systems that are effectively "blind." When behavior becomes confusing, they have no visibility into what the firmware is actually doing.
+
+Introducing telemetry at this stage teaches a powerful lesson:
+
+> good systems are observable systems.
+
+This concept becomes extremely valuable later when debugging control algorithms, tuning parameters, or diagnosing hardware issues.
+
+Placing telemetry after Phase 2 is intentional. At this point the robot already has a motion pipeline worth inspecting, so telemetry can expose interesting internal signals such as control loop timing, raw command values, conditioned command values, and motor outputs.
+
+## What Should Be Implemented
+
+### 1. Telemetry Message Channel
+
+Extend the WebSocket communication so the ESP32 can send structured data messages back to the browser.
+
+These messages should be separate from control commands.
+
+### 2. Basic Telemetry Signals
+
+Start with a few simple but meaningful values:
+
+- current `v` command
+- current `w` command
+- left motor command
+- right motor command
+- control loop execution time
+
+Optional additions:
+
+- battery voltage
+- Wi-Fi signal strength
+
+### 3. Telemetry Transmission Rate
+
+Telemetry should be sent at a moderate rate (for example 5–10 Hz) so it does not overload the network or the UI.
+
+### 4. Dashboard Elements in the UI
+
+The browser page should display the telemetry values in a simple form, such as:
+
+- numeric readouts
+- small status indicators
+- simple graphs if desired
+
+The UI still remains intentionally simple at this stage. The goal is visibility, not polished visualization.
+
+## Expected Outcome
+
+By the end of this phase, the browser interface becomes both:
+
+- a **control surface**
+- a **diagnostic dashboard**
+
+Students can now see what the robot believes it is doing, not just what they asked it to do.
+
+## Teaching Value
+
+This phase introduces an idea that professional robotics engineers rely on constantly:
+
+> If you cannot observe your system, you cannot debug it.
+
+Telemetry will later become extremely useful when tuning parameters in Phase 5 and when analyzing control behavior in the closed-loop upgrade.
+
+---
+
+# Phase 4 — Safety and Network Robustness
 
 ## Goal
 
@@ -468,7 +549,7 @@ UI behavior and firmware behavior should both become explicit:
 
 ## Expected Outcome
 
-By the end of Phase 3, the robot should be:
+By the end of Phase 4, the robot should be:
 
 - much safer
 - more resilient to network issues
@@ -480,7 +561,7 @@ The robot is still open-loop and still hardware-dependent.
 
 It may drive better and more safely, but its behavior is still sensitive to real motor differences and real mechanical imperfections.
 
-That is the job of Phase 4.
+That is the job of Phase 5.
 
 ## Teaching Value
 
@@ -492,7 +573,7 @@ That is exactly the kind of lesson that sticks with students.
 
 ---
 
-# Phase 4 — Hardware Calibration and Tuning Infrastructure
+# Phase 5 — Hardware Calibration and Tuning Infrastructure
 
 ## Goal
 
@@ -550,7 +631,7 @@ This is very powerful both practically and pedagogically.
 
 ## Expected Outcome
 
-By the end of Phase 4, the robot should be:
+By the end of Phase 5, the robot should be:
 
 - tuned to its real hardware
 - easier to keep driving straight
@@ -577,7 +658,7 @@ It shows students that good robotics is not just equations and software elegance
 
 ---
 
-# Phase 5 — Encoder-Based Closed-Loop Upgrade (Future Phase)
+# Phase 6 — Encoder-Based Closed-Loop Upgrade (Future Phase)
 
 ## Goal
 
@@ -651,12 +732,13 @@ The complete journey is:
 ```text
 Phase 1 — Make it work
 Phase 2 — Make it drive well
-Phase 3 — Make it safe and robust
-Phase 4 — Make it tunable for real hardware
-Phase 5 — Make it precise with feedback
+Phase 3 — Make it observable and diagnosable
+Phase 4 — Make it safe and robust
+Phase 5 — Make it tunable for real hardware
+Phase 6 — Make it precise with feedback
 ```
 
-That progression is strong for both engineering and teaching because every phase has:
+That progression is strong for both engineering and teaching because every phase has a distinct purpose and every transition has a clear justification:
 
 - a visible outcome
 - clear deficiencies
