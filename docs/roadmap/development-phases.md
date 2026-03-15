@@ -80,22 +80,75 @@ This table is intentionally simple. The rest of the document explains each phase
 
 ## Relationship to the Architecture Document
 
-The architecture document describes the target open-loop system in a clean and professional way.
+# The architecture document describes the target open-loop system in a clean and professional way.
+#
+# This roadmap does **not** replace that architecture.
+#
+# Instead, it defines the order in which the ideas from that architecture should be introduced.
+#
+# Some concepts appear in the architecture as part of the final design, but they should not all be implemented at once. The roadmap is what decides when each concept enters the system.
+#
+# For example:
+#
+# - the architecture may describe the full motion conditioning pipeline
+# - the roadmap decides that deadband, expo, turn attenuation, and slew limiting belong to a later phase rather than the very first implementation
+#
+# That separation is healthy.
 
-This roadmap does **not** replace that architecture.
+## System Metrics
 
-Instead, it defines the order in which the ideas from that architecture should be introduced.
+Although this document focuses on development phases rather than final specifications, it is still useful to define a few **system-level metrics** that guide engineering decisions throughout the project.
 
-Some concepts appear in the architecture as part of the final design, but they should not all be implemented at once. The roadmap is what decides when each concept enters the system.
+These metrics help students understand that robotics systems are not judged only by whether they "work", but by measurable behavior.
 
-For example:
+Recommended baseline metrics for the platform include:
 
-- the architecture may describe the full motion conditioning pipeline
-- the roadmap decides that deadband, expo, turn attenuation, and slew limiting belong to a later phase rather than the very first implementation
+- Control loop frequency: target ≥ 50 Hz
+- Command latency (UI → robot response): target < 100 ms
+- Telemetry rate: 5–10 Hz
+- Watchdog stop latency: < 100 ms after command timeout
 
-That separation is healthy.
+These values are not strict guarantees in early phases. They serve as reference points that the implementation should gradually approach as the system matures.
 
----
+## Testing Philosophy
+
+The roadmap intentionally encourages **frequent testing on real hardware**.
+
+Each phase should include validation at three levels:
+
+1. **Algorithm-level validation**
+   - verify differential mixer math
+   - verify deadband and shaping behavior
+
+2. **System integration validation**
+   - verify WebSocket communication
+   - verify command reception and parsing
+   - verify control loop timing
+
+3. **Hardware validation**
+   - verify correct motor direction
+   - verify PWM scaling
+   - verify safe stop behavior
+
+Students should be encouraged to test incrementally rather than waiting for the entire architecture to be implemented.
+
+This reinforces an important engineering practice:
+
+> robotics systems should be validated continuously, not only after they are "finished".
+
+## Known Engineering Risks
+
+Even a small robotics platform contains several practical risks that should be acknowledged explicitly.
+
+Typical issues students may encounter include:
+
+- left and right motor mismatch causing drift
+- drivetrain friction differences
+- Wi‑Fi latency or packet loss
+- ESP32 scheduling jitter affecting control timing
+- PWM dead zones at low duty cycles
+
+Identifying these risks early helps students understand that many robotics problems originate from **physical reality**, not purely from software mistakes.
 
 # Phase 1 — End-to-End Basic Drive Bring-Up
 
@@ -220,6 +273,16 @@ It will already demonstrate:
 - turn-in-place capability
 - curved motion
 
+## Definition of Done
+
+Phase 1 is considered complete when:
+
+- the browser successfully connects to the ESP32
+- joystick input generates `(v, w)` commands
+- the robot responds to forward, reverse, and turning commands
+- differential drive behaviors (turn in place and curved motion) are visible
+- the control loop runs continuously without blocking network handling
+
 ## Demonstration at the End of the Phase
 
 Students should be able to open the browser interface and drive the robot in real time.
@@ -328,6 +391,15 @@ Students should be able to observe:
 - better center-stick control
 - less violent turning transitions
 - more stable forward motion while steering
+
+## Definition of Done
+
+Phase 2 is complete when the robot demonstrates noticeably improved drivability:
+
+- small joystick movements no longer cause twitching
+- acceleration changes appear smooth rather than abrupt
+- steering while moving forward feels more stable
+- command transitions are visibly less violent
 
 ## Demonstration at the End of the Phase
 
@@ -538,6 +610,15 @@ By the end of this phase, the browser interface becomes both:
 
 Students can now see what the robot believes it is doing, not just what they asked it to do.
 
+## Definition of Done
+
+Phase 3 is complete when:
+
+- telemetry messages are transmitted from the ESP32 to the browser
+- telemetry appears in the dashboard UI
+- signal values update continuously while the robot is being driven
+- telemetry transmission does not interfere with driving responsiveness
+
 ## Demonstration at the End of the Phase
 
 Students should drive the robot while observing live telemetry in the browser dashboard.
@@ -619,6 +700,15 @@ By the end of Phase 4, the robot should be:
 - much safer
 - more resilient to network issues
 - more trustworthy during demonstrations
+
+## Definition of Done
+
+Phase 4 is complete when:
+
+- the robot stops automatically when command packets stop arriving
+- emergency stop immediately disables motor output
+- the system starts in a safe idle state after boot
+- reconnecting the UI does not replay stale motion commands
 
 ## Demonstration at the End of the Phase
 
@@ -719,6 +809,15 @@ By the end of Phase 5, the robot should be:
 - more consistent at low speed
 - more convenient to refine over time
 
+## Definition of Done
+
+Phase 5 is complete when:
+
+- calibration parameters can be adjusted during operation
+- trim can compensate for straight‑line drift
+- minimum PWM values allow reliable low‑speed motion
+- parameters persist across reboot using NVS
+
 ## Demonstration at the End of the Phase
 
 Students should tune parameters using the calibration interface and immediately observe the effect on the robot.
@@ -809,6 +908,15 @@ to:
 - measured and corrected speed control
 
 That is the natural pinnacle of the learning journey.
+
+## Definition of Done
+
+Phase 6 is complete when:
+
+- encoder signals are successfully read by the ESP32
+- motor speed can be estimated from encoder data
+- closed‑loop control adjusts output based on speed error
+- constant‑speed commands remain stable despite disturbances
 
 ## Demonstration at the End of the Phase
 
