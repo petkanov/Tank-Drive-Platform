@@ -219,7 +219,7 @@ Those problems are not a bug in the roadmap. They are the reason Phase 2 exists.
 
 This phase teaches the student that a robot can be made to work surprisingly quickly, but also that “working” is not the same thing as “good.”
 
-That distinction sets up the rest of the course beautifully.
+That distinction sets up the rest of the course very naturally.
 
 ---
 
@@ -306,7 +306,7 @@ Even after this phase, the robot still lacks:
 - calibration support
 - encoder feedback
 
-So it is better, but not yet trustworthy.
+So the robot behaves much better, but it is still not yet trustworthy as a system.
 
 ## Teaching Value
 
@@ -325,9 +325,11 @@ Instead of showing only the robot's physical movement, the interface can display
 - `target_v`
 - `after_deadband_v`
 - `after_expo_v`
-- `after_slew_v`
+- `after_turn_attenuation_v`
 - `left_cmd`
 - `right_cmd`
+- `after_slew_left_cmd`
+- `after_slew_right_cmd`
 
 Students can then directly observe how the motion conditioning pipeline transforms the original commands.
 
@@ -351,34 +353,32 @@ The visualization can follow the same structure as the internal motion pipeline 
 ```text
 Joystick Input
    │
-   │  target_v / target_w
+   │  (target_v / target_w)
    ▼
 Deadband Filter
    │
+   │  (after_deadband_v / after_deadband_w)
    ▼
 Expo Shaping
    │
+   │  (after_expo_v / after_expo_w)
    ▼
 Turn Attenuation
    │
-   ▼
-Conditioned v / w
-   │
+   │ Conditioned v/w 
+   │  (after_turn_attenuation_v / after_turn_attenuation_w)
    ▼
 Differential Mixer
    │
-   ▼
-Left / Right Commands
-   │
+   │  (left_cmd / right_cmd)
    ▼
 Center / Diff Decomposition
    │
    ▼
 Slew Limiting
    │
-   ▼
-Reconstructed Left / Right
-   │
+   │ Reconstructed left/right 
+   │  (after_slew_left_cmd / after_slew_right_cmd)
    ▼
 Motor Driver
    │
@@ -453,10 +453,12 @@ These messages should be separate from control commands.
 
 Start with a few simple but meaningful values:
 
-- current `v` command
-- current `w` command
-- left motor command
-- right motor command
+- `target_v` and `target_w`
+- `after_deadband_v`
+- `after_expo_v`
+- `after_turn_attenuation_v`
+- `left_cmd` and `right_cmd`
+- `after_slew_left_cmd` and `after_slew_right_cmd`
 - control loop execution time
 
 Optional additions:
@@ -505,7 +507,7 @@ Make the robot behave safely and predictably when the communication link misbeha
 
 This phase upgrades the system from “nice demo” to “something you can trust more.”
 
-## Why This Phase Comes Third
+## Why This Phase Comes Fourth
 
 The first two phases focus on making the robot move and making it feel good.
 
@@ -581,7 +583,7 @@ Make the system adaptable to the real chassis, the real motors, and the real dri
 
 This phase introduces calibration as a first-class engineering concern rather than an afterthought.
 
-## Why This Phase Comes Fourth
+## Why This Phase Comes Fifth
 
 Calibration only becomes meaningful after:
 
