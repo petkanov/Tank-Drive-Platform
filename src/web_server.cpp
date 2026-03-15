@@ -2,9 +2,11 @@
 #include <WiFi.h>
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
+#include <ESPmDNS.h>
 
 static const char* AP_SSID = "TankDrive";
 static const char* AP_PASS = "";
+static const char* MDNS_NAME = "tankdrive";
 
 // Shared command state — deliberately global (Phase 1 teaching point)
 float target_v = 0.0f;
@@ -46,6 +48,12 @@ static const char INDEX_HTML[] PROGMEM = R"html(
   <canvas id="joystick" width="260" height="260"></canvas>
   <div id="status">connecting…</div>
   <div id="vals">v: 0.000  w: 0.000</div>
+
+  <div style="margin-top:12px;font-size:12px;color:#777;text-align:center">
+    <div>AP IP: <span id="apip">-</span></div>
+    <div>mDNS: <span id="mdns">-</span></div>
+  </div>
+
   <script src="/app.js"></script>
 </body>
 </html>
@@ -54,6 +62,8 @@ static const char INDEX_HTML[] PROGMEM = R"html(
 static const char APP_JS[] PROGMEM = R"js(
 const statusEl = document.getElementById('status');
 const valsEl   = document.getElementById('vals');
+const apipEl   = document.getElementById('apip');
+const mdnsEl   = document.getElementById('mdns');
 const canvas   = document.getElementById('joystick');
 const ctx      = canvas.getContext('2d');
 
@@ -130,6 +140,15 @@ setInterval(() => {
     ws.send('{"v":' + v.toFixed(3) + ',"w":' + w.toFixed(3) + '}');
   }
 }, 33);
+
+// Fetch network information
+fetch('/info')
+  .then(r => r.json())
+  .then(d => {
+    if (apipEl) apipEl.textContent = d.ap_ip;
+    if (mdnsEl) mdnsEl.textContent = d.mdns;
+  })
+  .catch(() => {});
 )js";
 
 // ---------------------------------------------------------------------------
@@ -158,6 +177,11 @@ void WebServer_init() {
     WiFi.softAP(AP_SSID, AP_PASS);
     Serial.printf("[WiFi] AP ready — SSID: %s  IP: %s\n",
                   AP_SSID, WiFi.softAPIP().toString().c_str());
+    if (MDNS.begin(MDNS_NAME)) {
+        Serial.printf("[mDNS] Hostname: http://%s.local\n", MDNS_NAME);
+    } else {
+        Serial.println("[mDNS] Failed to start");
+    }
 
     ws.onEvent(onWsEvent);
     server.addHandler(&ws);
@@ -167,6 +191,11 @@ void WebServer_init() {
     });
     server.on("/app.js", HTTP_GET, [](AsyncWebServerRequest* request) {
         request->send_P(200, "application/javascript", APP_JS);
+    });
+    server.on("/info", HTTP_GET, [](AsyncWebServerRequest* request) {
+        String json = "{\"ap_ip\":\"" + WiFi.softAPIP().toString() +
+                      "\",\"mdns\":\"http://" + String(MDNS_NAME) + ".local\"}";
+        request->send(200, "application/json", json);
     });
 
     server.begin();
