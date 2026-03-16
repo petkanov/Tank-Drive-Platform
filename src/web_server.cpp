@@ -4,9 +4,9 @@
 #include <ESPAsyncWebServer.h>
 #include <ESPmDNS.h>
 
-static const char* AP_SSID = "TankDrive";
-static const char* AP_PASS = "";
-static const char* MDNS_NAME = "tankdrive";
+static const char* WIFI_SSID = "TP-Link_F883";
+static const char* WIFI_PASS = "nyD8ZSx3";
+static const char* MDNS_NAME = "tank";
 
 // Shared command state — deliberately global (Phase 1 teaching point)
 float target_v = 0.0f;
@@ -50,7 +50,7 @@ static const char INDEX_HTML[] PROGMEM = R"html(
   <div id="vals">v: 0.000  w: 0.000</div>
 
   <div style="margin-top:12px;font-size:12px;color:#777;text-align:center">
-    <div>AP IP: <span id="apip">-</span></div>
+    <div>LAN IP: <span id="apip">-</span></div>
     <div>mDNS: <span id="mdns">-</span></div>
   </div>
 
@@ -174,9 +174,19 @@ static void onWsEvent(AsyncWebSocket* server, AsyncWebSocketClient* client,
 }
 
 void WebServer_init() {
-    WiFi.softAP(AP_SSID, AP_PASS);
-    Serial.printf("[WiFi] AP ready — SSID: %s  IP: %s\n",
-                  AP_SSID, WiFi.softAPIP().toString().c_str());
+    WiFi.mode(WIFI_STA);
+    WiFi.begin(WIFI_SSID, WIFI_PASS);
+
+    Serial.printf("[WiFi] Connecting to %s", WIFI_SSID);
+
+    while (WiFi.status() != WL_CONNECTED) {
+        delay(500);
+        Serial.print(".");
+    }
+
+    Serial.println();
+    Serial.printf("[WiFi] Connected. IP: %s\n", WiFi.localIP().toString().c_str());
+
     if (MDNS.begin(MDNS_NAME)) {
         Serial.printf("[mDNS] Hostname: http://%s.local\n", MDNS_NAME);
     } else {
@@ -193,7 +203,7 @@ void WebServer_init() {
         request->send_P(200, "application/javascript", APP_JS);
     });
     server.on("/info", HTTP_GET, [](AsyncWebServerRequest* request) {
-        String json = "{\"ap_ip\":\"" + WiFi.softAPIP().toString() +
+        String json = "{\"ap_ip\":\"" + WiFi.localIP().toString() +
                       "\",\"mdns\":\"http://" + String(MDNS_NAME) + ".local\"}";
         request->send(200, "application/json", json);
     });
