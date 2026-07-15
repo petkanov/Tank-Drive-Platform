@@ -17,7 +17,7 @@ The Phase 1 reference platform contains only the components required to demonstr
 Core components:
 
 - ESP32 microcontroller
-- Dual H‑bridge motor driver
+- Two **IBT‑2 (BTS7960) high‑current motor driver modules**
 - Two DC gear motors
 - Battery power source
 - Tracked robot chassis
@@ -101,67 +101,241 @@ These limitations are intentional and will later motivate the introduction of cl
 
 # 5. Motor Driver
 
-Motor driver: **Dual H‑bridge driver module**
+Motor driver: **IBT‑2 (BTS7960) high‑current motor driver module**
 
-The motor driver acts as the power interface between the ESP32 and the motors.
+```
+                 +-----------------------------+
+                 |        IBT-2 Driver         |
+                 |        (BTS7960)            |
+                 |                             |   ESP32   
+                 |  RPWM  ◀──────── LEFT_RPWM  |  GPIO32    
+                 |  LPWM  ◀──────── LEFT_LPWM  |  GPIO33
+                 |                             |
+                 |  R_EN  ◀──────── 5V         |
+                 |  L_EN  ◀──────── 5V         |
+                 |  VCC   ◀──────── 5V         |
+                 |  GND   ◀──────── GND        |
+                 |                             |
+Battery +  ─────▶|  B+                         |
+Battery -  ─────▶|  B-                         |
+                 |                             |
+                 |  M+  ─────────▶  Motor +    |
+                 |  M-  ─────────▶  Motor -    |
+                 +-----------------------------+
+```
+### Current Sensing Pins
+``` 
+R_IS 
+L_IS 
+```
+These outputs provide current sensing information. They output an analog voltage proportional to the motor current. 
 
-The ESP32 cannot drive motors directly because motors require significantly higher current than the microcontroller can provide.
+Possible uses:
+- current monitoring
+- motor stall detection
+- overload protection
 
-The motor driver receives low‑power logic signals from the ESP32 and switches the higher motor currents.
+---
+
+### Enable Pins (`R_EN`, `L_EN`)
+
+The IBT-2 driver includes two enable pins:
+
+- `R_EN` (Right half-bridge enable)
+- `L_EN` (Left half-bridge enable)
+
+These pins control whether the internal half-bridges are active.
+
+Behavior:
+
+- HIGH → corresponding half-bridge is enabled
+- LOW  → corresponding half-bridge is disabled (no motor drive)
+
+In Phase 1, both pins are **tied directly to 5V**, meaning:
+
+- the driver is always enabled
+- control is handled entirely through the PWM signals (`RPWM`, `LPWM`)
+
+Why this is done in Phase 1:
+
+- simplifies wiring
+- avoids additional GPIO usage
+- keeps focus on core control concepts
+
+In later phases, these pins can be connected to ESP32 GPIOs to allow:
+
+- emergency stop (cut motor power instantly)
+- fault handling
+- safer system startup behavior
+
+---
+
+The Phase 1 platform uses the **IBT‑2 motor driver**, which is based on the BTS7960 half‑bridge driver chips.
+
+Each IBT‑2 board contains **two BTS7960 half‑bridges**, which together form a full H‑bridge capable of driving a DC motor in both directions.
+
+Responsibilities of the motor driver:
+
+- convert low‑power ESP32 control signals into high‑current motor drive signals
+- control motor direction
+- control motor speed using PWM
+
+The motor driver sits between the **ESP32 control logic** and the **physical motors**.
+
+Conceptual chain:
+
+```
+ESP32
+  ↓
+IBT‑2 Motor Driver
+  ↓
+DC Motor
+```
+
+Because the motors draw significantly more current than the ESP32 can provide, the driver module is responsible for switching the motor power safely.
 
 ---
 
 # 6. Motor Control Signals
 
-Each motor is controlled by **three signals** from the ESP32.
+The IBT‑2 driver uses a **dual‑PWM control model** instead of the more common DIR + PWM configuration.
 
-Left motor signals:
+Each motor driver receives two PWM control signals from the ESP32:
 
-- `LEFT_MOTOR_DIR_A`
-- `LEFT_MOTOR_DIR_B`
-- `LEFT_MOTOR_PWM`
+Left motor driver:
 
-Right motor signals:
+- `LEFT_RPWM`
+- `LEFT_LPWM`
 
-- `RIGHT_MOTOR_DIR_A`
-- `RIGHT_MOTOR_DIR_B`
-- `RIGHT_MOTOR_PWM`
+Right motor driver:
+
+- `RIGHT_RPWM`
+- `RIGHT_LPWM`
 
 Conceptually this wiring looks like:
 
 ```
-ESP32                    Motor Driver
+ESP32                    IBT‑2 Motor Driver
 
-LEFT_MOTOR_DIR_A   ────▶  IN1
-LEFT_MOTOR_DIR_B   ────▶  IN2
-LEFT_MOTOR_PWM     ────▶  PWM / EN
+LEFT_RPWM        ─────▶  RPWM
+LEFT_LPWM        ─────▶  LPWM
 
-RIGHT_MOTOR_DIR_A  ────▶  IN1
-RIGHT_MOTOR_DIR_B  ────▶  IN2
-RIGHT_MOTOR_PWM    ────▶  PWM / EN
+RIGHT_RPWM       ─────▶  RPWM
+RIGHT_LPWM       ─────▶  LPWM
 ```
 
-The two **direction pins** determine motor rotation direction.
+Motor direction is determined by **which PWM signal is active**.
 
-Example logic:
+Forward motion:
 
 ```
-DIR_A = HIGH
-DIR_B = LOW
-→ forward
-
-DIR_A = LOW
-DIR_B = HIGH
-→ reverse
+RPWM = PWM signal
+LPWM = 0
 ```
 
-The **PWM signal** controls motor speed by varying the duty cycle.
+Reverse motion:
+
+```
+RPWM = 0
+LPWM = PWM signal
+```
+
+Motor stop:
+
+```
+RPWM = 0
+LPWM = 0
+```
+
+This means the firmware must ensure that **only one PWM channel is active at a time**.
+
+The PWM duty cycle controls the motor speed.
 
 ---
 
+# 6.1 Example ESP32 Pin Mapping
+
+In Phase 1 the firmware uses specific ESP32 GPIO pins to drive the IBT‑2 motor drivers.
+
+Example reference mapping used in the project:
+
+```
+ESP32 GPIO              IBT‑2 Driver Signal
+
+GPIO32   ───────────▶   LEFT_RPWM
+GPIO33   ───────────▶   LEFT_LPWM
+
+GPIO25   ───────────▶   RIGHT_RPWM
+GPIO26   ───────────▶   RIGHT_LPWM
+```
+
+# 6.2 Phase 1 Wiring Overview
+
+The following simplified wiring diagram shows how the **ESP32**, the **IBT‑2 motor drivers**, and the **DC motors** are connected in Phase 1.
+
+This diagram intentionally shows only the **essential control signals** required to make the robot move.
+
+```
+             ESP32
+
+        GPIO32 ─────────▶ LEFT_RPWM
+        GPIO33 ─────────▶ LEFT_LPWM
+                          │
+                          │
+                     IBT‑2 Driver (Left)
+                          │
+                          │
+                     Left DC Motor
+
+
+        GPIO25 ─────────▶ RIGHT_RPWM
+        GPIO26 ─────────▶ RIGHT_LPWM
+                          │
+                          │
+                     IBT‑2 Driver (Right)
+                          │
+                          │
+                     Right DC Motor
+
+
+        5V  ────────────▶ R_EN
+        5V  ────────────▶ L_EN
+
+        GND ────────────▶ GND
+```
+
+Power wiring (simplified):
+
+```
+Battery +  ─────────▶  B+  (IBT‑2)
+Battery −  ─────────▶  B−  (IBT‑2)
+
+IBT‑2 M+ / M−  ─────▶  Motor terminals
+```
+
+Notes:
+
+- Each motor uses **one IBT‑2 driver board**.
+- The ESP32 provides only **control signals**, not motor power.
+- The battery supplies the **high current required by the motors**.
+- The ESP32 ground **must be shared** with the motor driver ground.
+
+This wiring layout is sufficient for the **Phase 1 goal: browser‑controlled movement of the robot**.
+
+Later phases may add:
+
+- encoder wiring
+- current sensing
+- battery monitoring
+- driver enable control from firmware
+
+These additions expand the system toward more advanced robotics capabilities.
+
 # 7. PWM Configuration
 
-The ESP32 uses its hardware PWM generator (LEDC) to produce the speed control signals.
+# 7. PWM Configuration
+
+The ESP32 uses its hardware PWM generator (LEDC) to produce the RPWM and LPWM control signals used by the IBT‑2 driver.
 
 Phase 1 configuration:
 

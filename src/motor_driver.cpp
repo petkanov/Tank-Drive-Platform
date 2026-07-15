@@ -1,64 +1,67 @@
 #include <Arduino.h>
 
 // ── Pin assignments ──────────────────────────────────────────────────────────
-// Adjust these to match your wiring.
+// IBT-2 / BTS7960 dual-PWM wiring used in Phase 1.
+// Forward  = RPWM active, LPWM off
+// Reverse  = LPWM active, RPWM off
 
-#define LEFT_DIR_A        25
-#define LEFT_DIR_B        26
-#define LEFT_SPEED_PWM    32
+#define LEFT_RPWM   32
+#define LEFT_LPWM   33
 
-#define RIGHT_DIR_A       27
-#define RIGHT_DIR_B       14
-#define RIGHT_SPEED_PWM   33
+#define RIGHT_RPWM  25
+#define RIGHT_LPWM  26
 
 // ── LEDC (PWM) configuration ─────────────────────────────────────────────────
 
-#define PWM_FREQ_HZ  1000
-#define PWM_BITS     8           // 0–255
-#define CH_LEFT      0
-#define CH_RIGHT     1
+#define PWM_FREQ_HZ   1000
+#define PWM_BITS      8           // 0–255
+#define CH_LEFT_RPWM  0
+#define CH_LEFT_LPWM  1
+#define CH_RIGHT_RPWM 2
+#define CH_RIGHT_LPWM 3
 
 // ── Internal helpers ─────────────────────────────────────────────────────────
 
-static void setMotor(int in1, int in2, int channel, float cmd) {
+static void setMotor(int rpwmChannel, int lpwmChannel, float cmd) {
     int duty = (int)(fabsf(cmd) * 255.0f);
     duty = constrain(duty, 0, 255);
 
     if (cmd > 0.0f) {
-        digitalWrite(in1, HIGH);
-        digitalWrite(in2, LOW);
+        // Forward: RPWM active, LPWM off
+        ledcWrite(rpwmChannel, duty);
+        ledcWrite(lpwmChannel, 0);
     } else if (cmd < 0.0f) {
-        digitalWrite(in1, LOW);
-        digitalWrite(in2, HIGH);
+        // Reverse: LPWM active, RPWM off
+        ledcWrite(rpwmChannel, 0);
+        ledcWrite(lpwmChannel, duty);
     } else {
-        digitalWrite(in1, LOW);
-        digitalWrite(in2, LOW);
+        // Stop: both PWM channels off
+        ledcWrite(rpwmChannel, 0);
+        ledcWrite(lpwmChannel, 0);
     }
-
-    ledcWrite(channel, duty);
 }
 
 // ── Public API ───────────────────────────────────────────────────────────────
 
 void MotorDriver_init() {
-    pinMode(LEFT_DIR_A,  OUTPUT);
-    pinMode(LEFT_DIR_B,  OUTPUT);
-    pinMode(RIGHT_DIR_A, OUTPUT);
-    pinMode(RIGHT_DIR_B, OUTPUT);
+    ledcSetup(CH_LEFT_RPWM,  PWM_FREQ_HZ, PWM_BITS);
+    ledcSetup(CH_LEFT_LPWM,  PWM_FREQ_HZ, PWM_BITS);
+    ledcSetup(CH_RIGHT_RPWM, PWM_FREQ_HZ, PWM_BITS);
+    ledcSetup(CH_RIGHT_LPWM, PWM_FREQ_HZ, PWM_BITS);
 
-    ledcSetup(CH_LEFT,  PWM_FREQ_HZ, PWM_BITS);
-    ledcSetup(CH_RIGHT, PWM_FREQ_HZ, PWM_BITS);
-    ledcAttachPin(LEFT_SPEED_PWM,  CH_LEFT);
-    ledcAttachPin(RIGHT_SPEED_PWM, CH_RIGHT);
+    ledcAttachPin(LEFT_RPWM,   CH_LEFT_RPWM);
+    ledcAttachPin(LEFT_LPWM,   CH_LEFT_LPWM);
+    ledcAttachPin(RIGHT_RPWM,  CH_RIGHT_RPWM);
+    ledcAttachPin(RIGHT_LPWM,  CH_RIGHT_LPWM);
 
     // Start stopped
-    setMotor(LEFT_DIR_A,  LEFT_DIR_B,  CH_LEFT,  0.0f);
-    setMotor(RIGHT_DIR_A, RIGHT_DIR_B, CH_RIGHT, 0.0f);
+    setMotor(CH_LEFT_RPWM, CH_LEFT_LPWM, 0.0f);
+    setMotor(CH_RIGHT_RPWM, CH_RIGHT_LPWM, 0.0f);
 
-    Serial.println("[MotorDriver] ready");
+    Serial.println("[MotorDriver] BTS7960 ready");
 }
 
 void MotorDriver_set(float left, float right) {
-    setMotor(LEFT_DIR_A,  LEFT_DIR_B,  CH_LEFT,  left);
-    setMotor(RIGHT_DIR_A, RIGHT_DIR_B, CH_RIGHT, right);
+    setMotor(CH_LEFT_RPWM, CH_LEFT_LPWM, left);
+    setMotor(CH_RIGHT_RPWM, CH_RIGHT_LPWM, right);
 }
